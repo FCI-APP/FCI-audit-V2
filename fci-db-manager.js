@@ -1,6 +1,6 @@
 /**
  * FCI v2.0 - Gestionnaire Central de Base de Données Haute Capacité (IndexedDB + localStorage)
- * & Archivage Automatique GitHub par Année / Mois (archives/V2/AAAA/MM/)
+ * & Archivage Automatique GitHub par Année / Mois (archives-V2/AAAA/MM/)
  * Gestion interrégionale, diffusion ciblée des planifications Siège & Cloisonnement Deux Espaces
  * Direction Contrôle Générale - Division Contrôle Permanent - Barid Al-Maghrib
  */
@@ -24,7 +24,7 @@
         owner: 'FCI-APP',
         repo: 'FCI-audit-archives',
         branch: 'main',
-        archiveFolder: 'archives/V2'
+        archiveFolder: 'archives-V2'
     };
 
     function getDefaultSchema() {
@@ -761,7 +761,7 @@
                         owner: String(parsed.owner || DEFAULT_GITHUB_CONFIG.owner).trim(),
                         repo: String(parsed.repo || DEFAULT_GITHUB_CONFIG.repo).trim(),
                         branch: String(parsed.branch || DEFAULT_GITHUB_CONFIG.branch).trim(),
-                        archiveFolder: String(parsed.archiveFolder || DEFAULT_GITHUB_CONFIG.archiveFolder).replace(/^\/+|\/+$/g, '') || 'archives/V2'
+                        archiveFolder: String(parsed.archiveFolder || DEFAULT_GITHUB_CONFIG.archiveFolder).replace(/^\/+|\/+$/g, '') || 'archives-V2'
                     };
                 }
             }
@@ -775,7 +775,7 @@
             owner: String(cfg.owner || current.owner).trim(),
             repo: String(cfg.repo || current.repo).trim(),
             branch: String(cfg.branch || current.branch).trim(),
-            archiveFolder: String(cfg.archiveFolder || current.archiveFolder).replace(/^\/+|\/+$/g, '') || 'archives/V2'
+            archiveFolder: String(cfg.archiveFolder || current.archiveFolder).replace(/^\/+|\/+$/g, '') || 'archives-V2'
         };
         localStorage.setItem(GITHUB_CONFIG_KEY, JSON.stringify(next));
         return next;
@@ -812,7 +812,7 @@
         if (saisieBranche === null) return setGitHubConfig({ owner, repo });
 
         const branch = saisieBranche.trim() || 'main';
-        const updated = setGitHubConfig({ owner, repo, branch, archiveFolder: 'archives/V2' });
+        const updated = setGitHubConfig({ owner, repo, branch, archiveFolder: 'archives-V2' });
         return updated;
     }
 
@@ -3280,7 +3280,7 @@
 
         for (let i = 0; i < MOIS_FR_12.length; i++) {
             const m = MOIS_FR_12[i];
-            const path = `${cfg.archiveFolder || 'archives/V2'}/${year}/${m.code}/.gitkeep`;
+            const path = `${cfg.archiveFolder || 'archives-V2'}/${year}/${m.code}/.gitkeep`;
             if (typeof onProgress === 'function') onProgress(i + 1, 12, path);
             const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}?ref=${encodeURIComponent(cfg.branch || 'main')}`;
             const checkRes = await fetch(apiUrl, {

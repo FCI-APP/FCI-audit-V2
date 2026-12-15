@@ -448,7 +448,7 @@
             </ul>
         </div>
         <div class="sidebar-footer">
-            Fiche de contrôle intelligente (FCI)<br><br>v1.0 © 2026 - 2027
+            Fiche de contrôle intelligente (FCI)<br><br>V2 — Agent Contrôleur IA (AC)<br>v2.0 © 2026 - 2027
         </div>
     </aside>
 
@@ -2010,7 +2010,7 @@
                             <span class="month-card-title">${escapeHTML(m.mois)} — ${escapeHTML(m.moisNom)}</span>
                             <span class="month-card-code">${m.total} élém.</span>
                         </div>
-                        <div style="font-size:0.71rem; color:#64748B; margin-bottom:7px;"><i class="fa-regular fa-folder-open"></i> archives/${escapeHTML(m.dossier)}</div>
+                        <div style="font-size:0.71rem; color:#64748B; margin-bottom:7px;"><i class="fa-regular fa-folder-open"></i> ${escapeHTML((typeof FCIDatabase !== 'undefined' && FCIDatabase.getGitHubConfig) ? FCIDatabase.getGitHubConfig().archiveFolder : 'archives-V2')}/${escapeHTML(m.dossier)}</div>
                         <div class="month-counts">
                             <span><strong>FC :</strong> ${m.fc}</span>
                             <span><strong>FV :</strong> ${m.fv}</span>
