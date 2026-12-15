@@ -186,9 +186,14 @@
 
     /**
      * Extrait les chiffres POP / ECH / OK / KO éventuellement mentionnés dans un brouillon ou dictée vocale.
+     * Si un seul élément (OK ou KO) est saisi, utilise l'ECH / POP déjà renseigné dans la carte PC pour déduire l'autre valeur et le TC (%).
      */
-    function extraireChiffresFC(texte) {
-        const s = String(texte || '');
+    function extraireChiffresFC(texte, existingEval = null) {
+        const s = String(texte || '').trim();
+        const ev = (existingEval && typeof existingEval === 'object') ? existingEval : {};
+        const cardPop = parseInt(ev.population, 10) || 0;
+        const cardEch = parseInt(ev.echantillon, 10) || 0;
+
         const findNum = (regexList) => {
             for (const rx of regexList) {
                 const m = s.match(rx);
@@ -208,19 +213,24 @@
             /\b(?:ech(?:antillon)?|[eé]chantillon)\s*[:=de\s]{1,4}(\d+)/i,
             /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?)/i
         ]);
-        const ok = findNum([
+        let ok = findNum([
             /\b(?:ok|conformes?)\s*[:=de\s]{1,4}(\d+)/i,
             /(\d+)\s*(?:conformes?|ok\b)/i
         ]);
-        const ko = findNum([
+        let ko = findNum([
             /\b(?:ko|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)\s*[:=de\s]{1,4}(\d+)/i,
             /(\d+)\s*(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
         ]);
 
+        // Expressions courtes « RAS », « 100% ok », « tout conforme »
+        if (ok === null && ko === null && /\b(ras|aucune?\s+anomalie|tout\s+(?:est\s+)?(?:ok|conforme)|100\s*%\s*(?:ok|conforme)?)\b/i.test(s)) {
+            ko = 0;
+        }
+
         if (pop === null && ech === null && ok === null && ko === null) return null;
 
-        let fPop = pop;
-        let fEch = ech;
+        let fPop = pop !== null ? pop : (cardPop > 0 ? cardPop : null);
+        let fEch = ech !== null ? ech : (cardEch > 0 ? cardEch : null);
         let fOk = ok;
         let fKo = ko;
 
@@ -461,6 +471,24 @@
         return `${entete}\n\nNotes terrain du contrôleur :\n${brouillon}`;
     }
 
+    function construireNotesAutoDepuisMetriquesPC(idx) {
+        const rec = buildVirtualRecordFromPC(idx);
+        if (!rec) return '';
+        const pop = parseInt(rec.population, 10) || 0;
+        const ech = parseInt(rec.echantillon, 10) || 0;
+        const ok = parseInt(rec.nombreOk, 10) || 0;
+        const ko = parseInt(rec.nombreKo, 10) || 0;
+        const tc = rec.tauxConformite || '0.00';
+        const pcTxt = rec.pc || rec.controle || 'le point de contrôle examiné';
+        if (ech > 0 && ko === 0) {
+            return `Vérification terrain réalisée sur un échantillon de ${ech} dossier(s) (population : ${pop}) concernant « ${pcTxt} » : conformité totale constatée (${ok}/${ech} conformes, 0 anomalie KO, TC = ${tc}%). Maintenir le dispositif de contrôle interne et les bonnes pratiques en vigueur.`;
+        }
+        if (ech > 0 && ko > 0) {
+            return `Vérification terrain réalisée sur un échantillon de ${ech} dossier(s) (population : ${pop}) concernant « ${pcTxt} » : ${ko} anomalie(s) non conforme(s) (KO) relevée(s) contre ${ok} dossier(s) conforme(s) (OK), soit un taux de conformité de ${tc}%. Risque associé : ${rec.risqueIdentifie || 'risque opérationnel et de conformité'}.`;
+        }
+        return `Contrôle terrain portant sur « ${pcTxt} » (Processus : ${rec.processus || '--'}). ${rec.description || ''}`.trim();
+    }
+
     // ==================== 1. GÉNÉRER LE PC DE A À Z ====================
     async function handleGenerateAll() {
         const IA = window.AgentControleurIA;
@@ -473,8 +501,13 @@
         const indices = getSelectedPcIndices();
         const opts = getWritingOptions();
 
-        if (!rawDraft && indices.length === 1 && !pts[indices[0]].eval?.constat) {
-            showFeedback('warning', 'Brouillon requis', 'Saisissez quelques tirets (constats, chiffres POP/ECH/OK/KO), dictez au micro ou chargez un exemple multi-processus puis relancez.');
+        const hasCardMetrics = indices.some(i => {
+            const ev = pts[i] && pts[i].eval;
+            return ev && ((parseInt(ev.echantillon, 10) || 0) > 0 || (parseInt(ev.population, 10) || 0) > 0 || String(ev.constat || '').trim().length > 0);
+        });
+
+        if (!rawDraft && !hasCardMetrics) {
+            showFeedback('warning', 'Brouillon ou chiffres PC requis', 'Saisissez au moins un chiffre (<strong>OK</strong>, <strong>KO</strong> ou <strong>ECH</strong>) dans le brouillon ou sur la carte PC, ou dictez vos constats au micro.');
             return;
         }
 
@@ -483,22 +516,33 @@
 
         try {
             pushUndoSnapshot(indices, 'Génération IA de A à Z');
-            const metricsParsed = extraireChiffresFC(rawDraft);
             let updatedCount = 0;
+            let lastMetricsParsed = null;
 
             for (const idx of indices) {
-                const draftToUse = rawDraft || `PC : ${getItemValSafe(pts[idx], ['Points de contrôle', 'Point de contrôle'])}. Constat initial : ${pts[idx].eval?.constat || 'vérification terrain'}`;
+                const metricsParsed = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
+                if (indices.length === 1 && metricsParsed) {
+                    lastMetricsParsed = metricsParsed;
+                    // Appliquer d'abord les chiffres déduits afin que le contexte PC envoyé à l'IA contienne les valeurs exactes POP/ECH/OK/KO/TC
+                    applyPatchToPC(idx, null, metricsParsed);
+                }
+
+                const autoFromMetrics = construireNotesAutoDepuisMetriquesPC(idx);
+                const isOnlyShortNumbers = rawDraft && rawDraft.replace(/[^a-zA-ZÀ-ÿ]/g, '').length < 18;
+                const draftToUse = !rawDraft
+                    ? autoFromMetrics
+                    : (isOnlyShortNumbers ? `${autoFromMetrics}\nNote contrôleur : ${rawDraft}` : rawDraft);
+
                 const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
                 const result = await IA.genererFicheDepuisBrouillon(enrichedDraft, opts);
                 const patch = (result && result.patch) ? result.patch : (result || {});
-                const applyMetrics = (indices.length === 1) ? metricsParsed : null;
-                if (applyPatchToPC(idx, patch, applyMetrics)) updatedCount++;
+                if (applyPatchToPC(idx, patch, null)) updatedCount++;
             }
 
             persistAndRefreshFC();
             const labelCible = indices.length > 1 ? `${updatedCount} PC de la fiche` : `PC #${indices[0] + 1}`;
-            const mInfo = (indices.length === 1 && metricsParsed)
-                ? `<br><strong>Chiffres extraits &amp; calculés :</strong> POP=${metricsParsed.population ?? '--'}, ECH=${metricsParsed.echantillon ?? '--'}, OK=${metricsParsed.nombreOk ?? '--'}, KO=${metricsParsed.nombreKo ?? '--'}, TC=${metricsParsed.tauxConformite ?? '--'}%`
+            const mInfo = (indices.length === 1 && lastMetricsParsed)
+                ? `<br><strong>Chiffres extraits &amp; calculés :</strong> POP=${lastMetricsParsed.population ?? '--'}, ECH=${lastMetricsParsed.echantillon ?? '--'}, OK=${lastMetricsParsed.nombreOk ?? '--'}, KO=${lastMetricsParsed.nombreKo ?? '--'}, TC=${lastMetricsParsed.tauxConformite ?? '--'}%`
                 : '';
             showFeedback('ok', `⚡ Génération IA appliquée sur ${labelCible}`,
                 `Constat et Recommandation SMART rédigés (Niveau : <strong>${esc(opts.niveauRedaction)}</strong> · Style : <strong>${esc(opts.styleTexte)}</strong>). L'<strong>Avis du Chef de Centre</strong> reste strictement intact (facultatif).${mInfo}`);
