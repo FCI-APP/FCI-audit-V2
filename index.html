@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light only">
+    <meta name="supported-color-schemes" content="light">
+    <title>FCI - BARID AL-MAGHRIB | Feuille 1 : Référentiel de contrôle</title>
+    <!-- Protection de session FCI -->
+    <script src="fci-auth.js?v=20261215-ga1"></script>
+    <!-- FontAwesome v6.4.0 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- SheetJS (xlsx) pour Export Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        html, :root, body {
+            color-scheme: light only !important;
+            forced-color-adjust: none !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        *, *::before, *::after {
+            forced-color-adjust: none !important;
+        }
+        :root {
+            --primary: #003366;
+            --primary-dark: #002244;
+            --accent: #EAAA00;
+            --bg-body: #F4F6F9;
+            --bg-card: #FFFFFF;
+            --text-main: #2C3E50;
+            --text-muted: #6C757D;
+            --border-color: #E2E8F0;
+            --sidebar-width: 250px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { display: flex; background-color: var(--bg-body); color: var(--text-main); min-height: 100vh; overflow-x: hidden; }
+
+        /* SIDEBAR NAVIGATION */
+        .sidebar {
+            width: var(--sidebar-width); background-color: var(--primary); color: #FFF; position: fixed;
+            height: 100vh; display: flex; flex-direction: column; justify-content: space-between; z-index: 100;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.15); overflow-y: auto;
+        }
+
+        .sidebar-header { padding: 20px 15px; border-bottom: 2px solid var(--accent); background-color: var(--primary-dark); text-align: center; }
+        .sidebar-header h2 { font-size: 0.82rem; font-weight: 800; text-transform: uppercase; color: #FFF; line-height: 1.4; }
+        .sidebar-nav-title { padding: 15px 20px 5px; font-size: 0.75rem; text-transform: uppercase; color: rgba(255,255,255,0.5); font-weight: 700; }
+
+        .sidebar-nav { list-style: none; padding: 10px 0; flex-grow: 1; }
+        .sidebar-nav li a {
+            display: flex; align-items: center; justify-content: space-between; padding: 12px 20px;
+            color: rgba(255, 255, 255, 0.8); text-decoration: none; font-size: 0.88rem; font-weight: 600; transition: all 0.2s;
+        }
+        .sidebar-nav li a:hover, .sidebar-nav li.active a {
+            background: rgba(234, 170, 0, 0.15); color: var(--accent); border-left: 4px solid var(--accent);
+        }
+
+        .badge-status { font-size: 0.65rem; padding: 3px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+        .badge-active { background: var(--accent); color: var(--primary-dark); }
+
+        .sidebar-footer { padding: 15px; font-size: 0.75rem; text-align: center; border-top: 1px solid rgba(255,255,255,0.1); color: rgba(255,255,255,0.6); line-height: 1.4; }
+
+        /* MAIN CONTENT */
+        .main-content { margin-left: var(--sidebar-width); flex-grow: 1; padding: 30px; width: calc(100vw - var(--sidebar-width)); }
+
+        .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; flex-wrap: wrap; gap: 12px; }
+        .page-header h1 { font-size: 1.5rem; color: var(--primary); font-weight: 800; }
+        .page-header p { font-size: 0.85rem; color: var(--text-muted); }
+
+        .filter-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; margin-bottom: 25px; width: 100%; }
+        .filter-title { font-size: 0.9rem; font-weight: 700; color: var(--primary); margin-bottom: 15px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        
+        .filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; margin-bottom: 15px; width: 100%; }
+        .filter-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .filter-group label { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; display: flex; justify-content: space-between; }
+        .filter-group select { 
+            width: 100%; max-width: 100%; padding: 9px; border: 1px solid var(--border-color); 
+            border-radius: 6px; font-size: 0.88rem; outline: none; background: #FFF; 
+            text-overflow: ellipsis; white-space: nowrap; overflow: hidden; 
+        }
+
+        .btn { padding: 9px 16px; border-radius: 6px; border: none; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; }
+        .btn-sm { padding: 5px 10px; font-size: 0.76rem; gap: 5px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-refresh { background-color: #E0F2FE; color: #0369A1; border: 1px solid #7DD3FC; }
+        .btn-refresh:hover { background-color: #BAE6FD; }
+        .btn-danger { background-color: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+        .btn-danger:hover { background-color: #FECACA; }
+        .btn-accent { background: var(--accent); color: var(--primary); }
+        .btn-outline { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); }
+        .btn-excel { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+        .btn-print { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+        .btn-demo { background: #F5F3FF; color: #6D28D9; border: 1px solid #C4B5FD; }
+        .btn-demo:hover { background: #EDE9FE; }
+        .demo-banner {
+            display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+            background: #F5F3FF; border: 1px solid #C4B5FD; border-left: 4px solid #7C3AED;
+            color: #4C1D95; border-radius: 8px; padding: 10px 16px; margin-bottom: 18px; font-size: 0.84rem;
+        }
+
+        .table-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+        .table-toolbar { padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); flex-wrap: wrap; gap: 10px; }
+        .selection-count { background: #FEF3C7; color: #D97706; padding: 6px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; }
+        .table-container { max-height: 500px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; }
+        th { background: var(--primary); color: #FFF; padding: 14px 16px; font-weight: 700; position: sticky; top: 0; z-index: 10; }
+        td { padding: 12px 16px; border-bottom: 1px solid var(--border-color); vertical-align: top; word-break: break-word; }
+        tr.selected-row { background-color: #FEFCE8; }
+
+        .empty-state { text-align: center; padding: 50px 20px; }
+        .table-footer { padding: 12px 20px; background: #F8FAFC; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); }
+
+        @media print {
+            .sidebar, .filter-card, .table-toolbar button, .table-footer, .demo-banner { display: none !important; }
+            .main-content { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }
+            .table-container { max-height: none !important; overflow: visible !important; }
+            .table-card { border: none !important; box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div>
+            <div class="sidebar-header">
+                <h2>DIRECTION CONTRÔLE GÉNÉRALE<br>DIVISION CONTRÔLE PERMANENT<br>BARID AL-MAGHRIB</h2>
+            </div>
+            <div class="sidebar-nav-title">Navigation Feuilles</div>
+            <ul class="sidebar-nav">
+                <li class="active">
+                    <a href="index.html">
+                        <span>1. Référentiel de contrôle</span>
+                        <span class="badge-status badge-active">Actif</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="Planification.html">
+                        <span>2. Planification</span>
+                        <span class="badge-status badge-active">Disponible</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="FicheControle.html"><span>3. Fiche de Contrôle (FC)</span><span class="badge-status badge-active">Disponible</span></a>
+                </li>
+                <li>
+                    <a href="FicheEncaisses.html"><span>4. Vérification Encaisses</span><span class="badge-status badge-active">Disponible</span></a>
+                </li>
+                <li>
+                    <a href="BDD.html"><span>5. Base de Données (BDD)</span><span class="badge-status badge-active">Disponible</span></a>
+                </li>
+                <li>
+                    <a href="TDB.html"><span>6. Tableau de Bord (TDB)</span><span class="badge-status badge-active">Disponible</span></a>
+                </li>
+                <li>
+                    <a href="GuideUtilisation.html"><span>7. Guide d'utilisation</span><span class="badge-status badge-active">Disponible</span></a>
+                </li>
+            </ul>
+        </div>
+        <div class="sidebar-footer">
+            Fiche de contrôle intelligente (FCI)<br><br>v1.0 © 2026 - 2027
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="page-header">
+            <div>
+                <h1>Feuille 1 : Référentiel de contrôle</h1>
+                <p>Référentiel National — BARID AL-MAGHRIB | DIVISION CONTRÔLE PERMANENT</p>
+            </div>
+            <div class="btn-group" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span class="selection-count" id="bdd-status">Chargement BDD...</span>
+                <button type="button" class="btn btn-demo" id="btnModeDemoRef" onclick="chargerModeDemoReferentiel()" title="Charger un scénario de démonstration (sans modifier la BDD)">
+                    <i class="fa-solid fa-play"></i> Mode démo
+                </button>
+                <button type="button" class="btn btn-refresh" onclick="window.location.reload()" title="Actualiser la page">
+                    <i class="fa-solid fa-arrows-rotate"></i> Actualiser
+                </button>
+                <button type="button" class="btn btn-danger" id="btnViderGlobalIndex" onclick="viderDonneesDepuisIndex('ALL', 'Feuille Référentiel &amp; Toutes les données')" title="Vider toutes les données (Admin, Siège et Régions)">
+                    <i class="fa-solid fa-trash-can"></i> Vider
+                </button>
+            </div>
+        </div>
+
+        <div id="refDemoBanner" class="demo-banner">
+            <span id="refDemoBannerText"></span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('refDemoBanner').style.display='none'">Masquer</button>
+        </div>
+
+        <div class="filter-card">
+            <div class="filter-title">
+                <span><i class="fa-solid fa-bolt"></i> Filtrage en cascade hiérarchique</span>
+                <button type="button" class="btn btn-danger btn-sm" onclick="viderDonneesDepuisIndex('ALL', 'Espace Filtrage Référentiel')" title="Vider les filtres et les données">
+                    <i class="fa-solid fa-trash-can"></i> Vider
+                </button>
+            </div>
+            <div class="filter-grid">
+                <div class="filter-group">
+                    <label>1. Processus <span id="count-proc">0</span></label>
+                    <select id="select-processus" onchange="onProcessusChange()">
+                        <option value="">-- Sélectionner un Processus --</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>2. Intitulé du risque <span id="count-risque">0</span></label>
+                    <select id="select-risque" onchange="onRisqueChange()" disabled>
+                        <option value="">-- Choisir d'abord un Processus --</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>3. Intitulé contrôle <span id="count-controle">0</span></label>
+                    <select id="select-controle" onchange="onControleChange()" disabled>
+                        <option value="">-- Choisir d'abord un Risque --</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #F1F5F9; padding-top: 15px; flex-wrap: wrap; gap: 10px;">
+                <div style="font-size: 0.85rem; color: var(--text-muted);">Filtre actif : <strong id="filter-status-desc">Aucun processus sélectionné</strong></div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" class="btn btn-outline" onclick="reinitialiserFiltres()"><i class="fa-solid fa-rotate-left"></i> Vider filtres</button>
+                    <button type="button" class="btn btn-primary" onclick="appliquerFiltre()"><i class="fa-solid fa-magnifying-glass"></i> Afficher PC (<span id="btn-count">0</span> PC)</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-card">
+            <div class="table-toolbar">
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline" onclick="selectionnerTout()"><i class="fa-regular fa-square-check"></i> Sélectionner tout</button>
+                    <button type="button" class="btn btn-outline" onclick="deselectionnerTout()"><i class="fa-regular fa-square"></i> Désélectionner tout</button>
+                    <div class="selection-count"><span id="selected-count">0</span> points sélectionnés</div>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-danger btn-sm" onclick="viderDonneesDepuisIndex('ALL', 'Espace Tableau Référentiel')" title="Vider la sélection et les données">
+                        <i class="fa-solid fa-trash-can"></i> Vider
+                    </button>
+                    <button type="button" class="btn btn-print" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimer PDF</button>
+                    <button type="button" class="btn btn-excel" onclick="exporterExcel()"><i class="fa-solid fa-file-excel"></i> Télécharger format Excel</button>
+                    <button type="button" class="btn btn-accent" onclick="redirigerVersPlanification()"><i class="fa-solid fa-calendar-plus"></i> Planification</button>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:40px; text-align:center;"><input type="checkbox" id="master-checkbox" onchange="toggleMasterCheckbox(this)"></th>
+                            <th style="width:20%;">PROCESSUS</th>
+                            <th style="width:25%;">INTITULÉ DU RISQUE</th>
+                            <th style="width:25%;">INTITULÉ CONTRÔLE</th>
+                            <th style="width:30%;">POINTS DE CONTRÔLE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body"></tbody>
+                </table>
+                <div id="empty-state" class="empty-state">
+                    <i class="fa-solid fa-clipboard-list" style="font-size:2.5rem; color: var(--text-muted); margin-bottom:10px;"></i>
+                    <h3>Aucun point de contrôle affiché</h3>
+                    <p>Sélectionnez un Processus dans le formulaire ci-dessus puis cliquez sur [Afficher PC].</p>
+                </div>
+            </div>
+
+            <div class="table-footer">
+                <div><span id="rendered-count">0</span> point(s) affiché(s)</div>
+                <div><span id="selected-footer-count">0</span> sélectionné(s) pour la Planification</div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Inclusion du script BDD Centralisée -->
+    <script src="fci-db-manager.js?v=20261215-v2"></script>
+
+    <script>
+        let bddData = [];
+        let filteredData = [];
+        let selectedPoints = new Set();
+        const PLANIFICATION_PC_KEY = "fci_planification_pc";
+
+        document.addEventListener('DOMContentLoaded', () => { chargerBDD(); });
+
+        function viderDonneesDepuisIndex(scope = 'ALL', label = 'Espace Référentiel') {
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.viderDonneesEspace === 'function') {
+                const res = FCIDatabase.viderDonneesEspace(scope, { label });
+                if (res && res.cancelled) return;
+            }
+            try { localStorage.removeItem(PLANIFICATION_PC_KEY); } catch (e) {}
+            reinitialiserFiltres();
+        }
+
+        function getItemVal(item, keys) {
+            for (let k of keys) {
+                if (item && item[k] !== undefined) return item[k];
+            }
+            return '';
+        }
+
+        async function chargerBDD() {
+            const statusBadge = document.getElementById('bdd-status');
+
+            const dynamicFiles = [
+                './referentiel.json?v=' + Date.now(),
+                './referentiel_controle_redresse-vf_Référentiel Redressé.json?v=' + Date.now()
+            ];
+
+            for (const path of dynamicFiles) {
+                try {
+                    const response = await fetch(path);
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (Array.isArray(data) && data.length > 0) {
+                            bddData = data;
+                            initialiserInterface(statusBadge);
+                            return;
+                        }
+                    }
+                } catch(e){}
+            }
+
+            statusBadge.style.background = "#FDE8E8";
+            statusBadge.style.color = "#9B1C1C";
+            statusBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> referentiel.json introuvable`;
+        }
+
+        function initialiserInterface(statusBadge) {
+            statusBadge.style.background = "#DEF7EC";
+            statusBadge.style.color = "#03543F";
+            statusBadge.innerHTML = `BDD à jour (<strong id="total-pc-count">${bddData.length}</strong> PC)`;
+            document.getElementById('btn-count').textContent = bddData.length;
+            initialiserFiltres();
+            restaurerSelectionExistante();
+        }
+
+        function initialiserFiltres() {
+            const selectProc = document.getElementById('select-processus');
+            selectProc.innerHTML = '<option value="">-- Sélectionner un Processus --</option>';
+            const processusUniques = [...new Set(bddData.map(item => getItemVal(item, ['Processus'])))].filter(Boolean).sort();
+            document.getElementById('count-proc').textContent = processusUniques.length;
+            processusUniques.forEach(proc => {
+                const opt = document.createElement('option');
+                opt.value = proc; opt.textContent = proc;
+                selectProc.appendChild(opt);
+            });
+        }
+
+        function onProcessusChange() {
+            const proc = document.getElementById('select-processus').value;
+            const selectRisque = document.getElementById('select-risque');
+            const selectControle = document.getElementById('select-controle');
+            selectRisque.innerHTML = '<option value="">-- Sélectionner un Risque --</option>';
+            selectControle.innerHTML = '<option value="">-- Choisir d\'abord un Risque --</option>';
+            selectControle.disabled = true;
+
+            if (!proc) {
+                selectRisque.disabled = true;
+                document.getElementById('count-risque').textContent = "0";
+                document.getElementById('count-controle').textContent = "0";
+                document.getElementById('filter-status-desc').textContent = "Aucun processus sélectionné";
+                document.getElementById('btn-count').textContent = bddData.length;
+                return;
+            }
+
+            selectRisque.disabled = false;
+            const itemsProc = bddData.filter(d => getItemVal(d, ['Processus']) === proc);
+            const risquesUniques = [...new Set(itemsProc.map(d => getItemVal(d, ['Intitulé du risque', 'Intitulé risque'])))].filter(Boolean).sort();
+            document.getElementById('count-risque').textContent = risquesUniques.length;
+            document.getElementById('filter-status-desc').textContent = `Processus : ${proc}`;
+            document.getElementById('btn-count').textContent = itemsProc.length;
+
+            risquesUniques.forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = r; opt.textContent = r;
+                selectRisque.appendChild(opt);
+            });
+        }
+
+        function onRisqueChange() {
+            const proc = document.getElementById('select-processus').value;
+            const risque = document.getElementById('select-risque').value;
+            const selectControle = document.getElementById('select-controle');
+            selectControle.innerHTML = '<option value="">-- Sélectionner un Contrôle --</option>';
+
+            if (!risque) {
+                selectControle.disabled = true;
+                document.getElementById('count-controle').textContent = "0";
+                return;
+            }
+
+            selectControle.disabled = false;
+            const itemsRisque = bddData.filter(d => getItemVal(d, ['Processus']) === proc && getItemVal(d, ['Intitulé du risque', 'Intitulé risque']) === risque);
+            const controlesUniques = [...new Set(itemsRisque.map(d => getItemVal(d, ['Intitulé Contrôle', 'Intitulé de contrôle'])))].filter(Boolean).sort();
+            document.getElementById('count-controle').textContent = controlesUniques.length;
+            document.getElementById('filter-status-desc').textContent = `Processus : ${proc} > Risque : ${risque}`;
+            document.getElementById('btn-count').textContent = itemsRisque.length;
+
+            controlesUniques.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c; opt.textContent = c;
+                selectControle.appendChild(opt);
+            });
+        }
+
+        function onControleChange() {
+            const proc = document.getElementById('select-processus').value;
+            const risque = document.getElementById('select-risque').value;
+            const controle = document.getElementById('select-controle').value;
+            let items = bddData.filter(d => getItemVal(d, ['Processus']) === proc && getItemVal(d, ['Intitulé du risque', 'Intitulé risque']) === risque);
+            if (controle) items = items.filter(d => getItemVal(d, ['Intitulé Contrôle', 'Intitulé de contrôle']) === controle);
+            document.getElementById('btn-count').textContent = items.length;
+        }
+
+        function reinitialiserFiltres() {
+            document.getElementById('select-processus').value = "";
+            onProcessusChange();
+            filteredData = [];
+            afficherTableau();
+        }
+
+        function appliquerFiltre() {
+            const proc = document.getElementById('select-processus').value;
+            const risque = document.getElementById('select-risque').value;
+            const controle = document.getElementById('select-controle').value;
+
+            filteredData = bddData.filter(item => {
+                const itemProc = getItemVal(item, ['Processus']);
+                const itemRisque = getItemVal(item, ['Intitulé du risque', 'Intitulé risque']);
+                const itemCtrl = getItemVal(item, ['Intitulé Contrôle', 'Intitulé de contrôle']);
+
+                if (proc && itemProc !== proc) return false;
+                if (risque && itemRisque !== risque) return false;
+                if (controle && itemCtrl !== controle) return false;
+                return true;
+            });
+            afficherTableau();
+        }
+
+        function afficherTableau() {
+            const tbody = document.getElementById('table-body');
+            const emptyState = document.getElementById('empty-state');
+            tbody.innerHTML = '';
+
+            if (filteredData.length === 0) {
+                emptyState.style.display = 'block';
+                document.getElementById('rendered-count').textContent = '0';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            document.getElementById('rendered-count').textContent = filteredData.length;
+
+            filteredData.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                const isSelected = selectedPoints.has(JSON.stringify(item));
+                if (isSelected) tr.classList.add('selected-row');
+
+                const pName = getItemVal(item, ['Processus']);
+                const rName = getItemVal(item, ['Intitulé du risque', 'Intitulé risque']);
+                const cName = getItemVal(item, ['Intitulé Contrôle', 'Intitulé de contrôle']);
+                const pcName = getItemVal(item, ['Points de contrôle', 'Point de contrôle']);
+
+                tr.innerHTML = `
+                    <td style="text-align:center;"><input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleSelectPoint(${index}, this)"></td>
+                    <td><strong>${pName}</strong></td>
+                    <td>${rName}</td>
+                    <td>${cName}</td>
+                    <td>${pcName}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            mettreAJourCompteurSelection();
+        }
+
+        function toggleSelectPoint(index, cb) {
+            const itemStr = JSON.stringify(filteredData[index]);
+            if (cb.checked) {
+                selectedPoints.add(itemStr);
+                cb.closest('tr').classList.add('selected-row');
+            } else {
+                selectedPoints.delete(itemStr);
+                cb.closest('tr').classList.remove('selected-row');
+            }
+            mettreAJourCompteurSelection();
+        }
+
+        function selectionnerTout() {
+            filteredData.forEach(item => selectedPoints.add(JSON.stringify(item)));
+            afficherTableau();
+        }
+
+        function deselectionnerTout() {
+            filteredData.forEach(item => selectedPoints.delete(JSON.stringify(item)));
+            afficherTableau();
+        }
+
+        function toggleMasterCheckbox(masterCb) {
+            if (masterCb.checked) selectionnerTout();
+            else deselectionnerTout();
+        }
+
+        function mettreAJourCompteurSelection() {
+            const count = selectedPoints.size;
+            document.getElementById('selected-count').textContent = count;
+            document.getElementById('selected-footer-count').textContent = count;
+        }
+
+        function restaurerSelectionExistante() {
+            const saved = localStorage.getItem(PLANIFICATION_PC_KEY);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    parsed.forEach(item => selectedPoints.add(JSON.stringify(item)));
+                    mettreAJourCompteurSelection();
+                } catch(e){}
+            }
+        }
+
+        function exporterExcel() {
+            if (selectedPoints.size === 0) { alert("Veuillez sélectionner au moins un point."); return; }
+            const dataToExport = Array.from(selectedPoints).map(item => JSON.parse(item));
+            const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Points de Contrôle");
+            XLSX.writeFile(workbook, "FCI_Points_Controle_Selectionnes.xlsx");
+        }
+
+        function redirigerVersPlanification() {
+            if (selectedPoints.size === 0) {
+                alert("Veuillez sélectionner au moins un point de contrôle avant de passer à la Planification.");
+                return;
+            }
+            const dataToSave = Array.from(selectedPoints).map(item => JSON.parse(item));
+            localStorage.setItem(PLANIFICATION_PC_KEY, JSON.stringify(dataToSave));
+            window.location.href = "Planification.html";
+        }
+
+        // ==================== MODE DÉMO RÉFÉRENTIEL (NON DESTRUCTIF — TYPE GA) ====================
+        let refDemoScenarioIndex = 0;
+
+        function chargerModeDemoReferentiel() {
+            if (!Array.isArray(bddData) || bddData.length === 0) {
+                alert("Le référentiel est en cours de chargement. Réessayez dans un instant.");
+                return;
+            }
+            const processusUniques = [...new Set(bddData.map(item => getItemVal(item, ['Processus'])))].filter(Boolean).sort();
+            if (processusUniques.length === 0) return;
+
+            const scenariosPref = [
+                { label: 'Scénario 1 — Contrôle Agence / Guichet', keywords: ['GUICHET', 'AGENCE', 'COURRIER', 'COLIS', 'EXPLOITATION'] },
+                { label: 'Scénario 2 — Contrôle Encaisses & Sécurité Financière', keywords: ['ENCAISSE', 'CAISSE', 'TRESOR', 'FINANC', 'COFFRE'] },
+                { label: 'Scénario 3 — Contrôle Conformité & Opérations', keywords: ['CONFORM', 'SECURIT', 'COMPTAB', 'CONTROLE', 'RISQUE'] },
+                { label: 'Scénario 4 — Contrôle Support & Logistique', keywords: ['ACHAT', 'LOGIST', 'RESSOURCE', 'TRANSPORT', 'DISTRIBUTION'] }
+            ];
+            const idxSc = refDemoScenarioIndex % scenariosPref.length;
+            const sc = scenariosPref[idxSc];
+            refDemoScenarioIndex++;
+
+            // Trouver un processus réel correspondant aux mots-clés ou tourner sur la liste
+            let chosenProc = processusUniques.find(p => {
+                const up = String(p).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                return sc.keywords.some(kw => up.includes(kw));
+            });
+            if (!chosenProc) {
+                chosenProc = processusUniques[(idxSc * Math.max(1, Math.floor(processusUniques.length / 4))) % processusUniques.length];
+            }
+
+            const selectProc = document.getElementById('select-processus');
+            if (selectProc) {
+                selectProc.value = chosenProc;
+                onProcessusChange();
+            }
+
+            // Sélectionner éventuellement le 1er risque si beaucoup de PC
+            const selectRisque = document.getElementById('select-risque');
+            if (selectRisque && selectRisque.options.length > 1) {
+                selectRisque.selectedIndex = 1;
+                onRisqueChange();
+            }
+
+            appliquerFiltre();
+
+            // Cocher 3 à 5 PC en mémoire uniquement (zéro écriture localStorage / BDD)
+            selectedPoints.clear();
+            const nbDemo = Math.min(4, filteredData.length);
+            for (let i = 0; i < nbDemo; i++) {
+                selectedPoints.add(JSON.stringify(filteredData[i]));
+            }
+            afficherTableau();
+
+            const banner = document.getElementById('refDemoBanner');
+            const bannerText = document.getElementById('refDemoBannerText');
+            if (banner && bannerText) {
+                bannerText.innerHTML = `<strong>Mode démo actif</strong> — ${sc.label} | Processus : <b>${chosenProc}</b> (${nbDemo} PC présélectionnés sur ${filteredData.length} affichés). Aucune écriture en BDD tant que vous ne cliquez pas sur <b>Planification</b>.`;
+                banner.style.display = 'flex';
+            }
+        }
+    </script>
+</body>
+</html>

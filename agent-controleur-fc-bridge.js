@@ -1,0 +1,1268 @@
+/**
+ * FCI V2 — Pont complet Agent Contrôleur IA (AC) pour la Feuille 3 : Fiche de Contrôle Terrain (FC)
+ * Direction Contrôle Générale — Division Contrôle Permanent — Barid Al-Maghrib
+ *
+ * Particularités FC gérées nativement :
+ * - Multi-PC : sélecteur de Point de Contrôle (PC #1, PC #2, ... ou « Tous les PC de la fiche »)
+ * - Métriques par PC : POP, ECH, OK, KO, TC (%), Statut, Processus, Risque, Contrôle, PC
+ * - Règle stricte : « Avis du Chef de Centre » (avisResponsable) est FACULTATIF, saisi par le
+ *   Chef de Centre et JAMAIS rempli ni modifié par l'Agent IA (lu uniquement en lecture seule pour
+ *   l'assistant Suivi 2ᵉ contrôle).
+ * - Compatibilité complète : Moteur Expert Barid 100 % hors-ligne + IA Cloud Hybride optionnelle
+ *   (configurée par l'Admin dans GestionAcces.html#tabAgentIA).
+ */
+(function () {
+    'use strict';
+
+    const PROPOSALS_SESSION_KEY = 'fci_v2_ac_active_proposals_v1';
+    const undoStack = [];
+    let reformulerIterCount = 0;
+    let activeMicController = null;
+    let activeAudioRecorder = null;
+    let activeProposals = [];
+    let chatHistory = [];
+    let selectedPcValue = '0';
+
+    function loadProposals() {
+        try {
+            const raw = sessionStorage.getItem(PROPOSALS_SESSION_KEY);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr.slice(0, 8) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveProposals(list) {
+        activeProposals = Array.isArray(list) ? list.slice(0, 8) : [];
+        try {
+            sessionStorage.setItem(PROPOSALS_SESSION_KEY, JSON.stringify(activeProposals));
+        } catch (e) {}
+        renderActiveProposalsBar();
+    }
+
+    function esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function getMission() {
+        try {
+            if (typeof window.getMissionDataFC === 'function') return window.getMissionDataFC();
+        } catch (e) {}
+        return null;
+    }
+
+    function getPoints() {
+        const m = getMission();
+        return (m && Array.isArray(m.pointsControle)) ? m.pointsControle : [];
+    }
+
+    function getItemValSafe(item, keys) {
+        if (!item || typeof item !== 'object') return '';
+        for (const k of keys) {
+            if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== '') {
+                return String(item[k]).trim();
+            }
+        }
+        return '';
+    }
+
+    function getSelectedPcIndices() {
+        const pts = getPoints();
+        if (pts.length === 0) return [];
+        const sel = document.getElementById('ac-fc-pc-select');
+        const val = sel ? sel.value : selectedPcValue;
+        if (val === 'ALL') return pts.map((_, i) => i);
+        const idx = parseInt(val, 10);
+        if (!isNaN(idx) && idx >= 0 && idx < pts.length) return [idx];
+        return [0];
+    }
+
+    function getPrimaryPcIndex() {
+        const idxs = getSelectedPcIndices();
+        return idxs.length > 0 ? idxs[0] : -1;
+    }
+
+    function getWritingOptions() {
+        const level = document.getElementById('ac-writing-level')?.value || 'STANDARD';
+        const style = document.getElementById('ac-writing-style')?.value || 'AUTO';
+        return {
+            niveauRedaction: level,
+            styleTexte: style,
+            propositionsActives: activeProposals.slice()
+        };
+    }
+
+    function syncPcSelectorFromMission(forceIndex = null) {
+        const sel = document.getElementById('ac-fc-pc-select');
+        const ctxEl = document.getElementById('ac-fc-pc-context');
+        if (!sel) return;
+
+        const pts = getPoints();
+        const prev = forceIndex !== null ? String(forceIndex) : (sel.value || selectedPcValue || '0');
+
+        if (pts.length === 0) {
+            sel.innerHTML = '<option value="">Aucun PC chargé sur la fiche (cliquez sur « Mode démo » ou chargez depuis Planification / BDD)</option>';
+            selectedPcValue = '';
+            if (ctxEl) {
+                ctxEl.innerHTML = '<span style="color:#64748B;">Aucun point de contrôle actif. Sélectionnez une mission (Planification / BDD) ou utilisez le bouton <strong>Mode démo</strong> pour tester l\'Agent Contrôleur IA.</span>';
+            }
+            return;
+        }
+
+        let html = '';
+        pts.forEach((p, idx) => {
+            const proc = getItemValSafe(p, ['Processus', 'processus']) || 'Contrôle';
+            const pcTitle = getItemValSafe(p, ['Points de contrôle', 'Point de contrôle', 'pc']) || `Point de contrôle #${idx + 1}`;
+            const shortPc = pcTitle.length > 68 ? pcTitle.slice(0, 68) + '…' : pcTitle;
+            const ev = p.eval || {};
+            const tc = ev.tauxConformite !== undefined ? `${ev.tauxConformite}%` : '0%';
+            html += `<option value="${idx}">PC #${idx + 1} — [${esc(proc)}] ${esc(shortPc)} (TC: ${esc(tc)} · KO: ${ev.nombreKo || 0})</option>`;
+        });
+        if (pts.length > 1) {
+            html += `<option value="ALL">📋 Tous les PC de la fiche (${pts.length} PC — Traitement global)</option>`;
+        }
+        sel.innerHTML = html;
+
+        if (prev === 'ALL' && pts.length > 1) {
+            sel.value = 'ALL';
+        } else {
+            const num = parseInt(prev, 10);
+            sel.value = (!isNaN(num) && num >= 0 && num < pts.length) ? String(num) : '0';
+        }
+        selectedPcValue = sel.value;
+        renderPcContextStrip();
+    }
+
+    function renderPcContextStrip() {
+        const ctxEl = document.getElementById('ac-fc-pc-context');
+        if (!ctxEl) return;
+        const pts = getPoints();
+        if (pts.length === 0) return;
+
+        const selVal = document.getElementById('ac-fc-pc-select')?.value || '0';
+        if (selVal === 'ALL') {
+            const totPop = pts.reduce((a, p) => a + (parseFloat(p.eval?.population) || 0), 0);
+            const totEch = pts.reduce((a, p) => a + (parseFloat(p.eval?.echantillon) || 0), 0);
+            const totOk = pts.reduce((a, p) => a + (parseFloat(p.eval?.nombreOk) || 0), 0);
+            const totKo = pts.reduce((a, p) => a + (parseFloat(p.eval?.nombreKo) || 0), 0);
+            const avgTc = pts.length > 0
+                ? (pts.reduce((a, p) => a + (parseFloat(p.eval?.tauxConformite) || 0), 0) / pts.length).toFixed(1)
+                : '0.0';
+            ctxEl.innerHTML = `
+                <span class="ac-fc-chip ac-fc-chip-main"><i class="fa-solid fa-layer-group"></i> Mode Global : ${pts.length} PC</span>
+                <span class="ac-fc-chip">POP cumulée : <strong>${totPop}</strong></span>
+                <span class="ac-fc-chip">ECH cumulé : <strong>${totEch}</strong></span>
+                <span class="ac-fc-chip">OK : <strong style="color:#059669;">${totOk}</strong></span>
+                <span class="ac-fc-chip">KO : <strong style="color:#DC2626;">${totKo}</strong></span>
+                <span class="ac-fc-chip">TC moyen : <strong>${avgTc}%</strong></span>
+                <span class="ac-fc-chip ac-fc-chip-lock"><i class="fa-solid fa-shield-halved"></i> Avis Chef de Centre : exclu IA (facultatif)</span>
+            `;
+            return;
+        }
+
+        const idx = parseInt(selVal, 10);
+        const p = pts[idx];
+        if (!p) return;
+        const ev = p.eval || {};
+        const proc = getItemValSafe(p, ['Processus', 'processus']) || '--';
+        const pcTitle = getItemValSafe(p, ['Points de contrôle', 'Point de contrôle', 'pc']) || '--';
+        ctxEl.innerHTML = `
+            <span class="ac-fc-chip ac-fc-chip-main"><i class="fa-solid fa-crosshairs"></i> Cible : PC #${idx + 1}</span>
+            <span class="ac-fc-chip">Processus : <strong>${esc(proc)}</strong></span>
+            <span class="ac-fc-chip">POP : <strong>${ev.population || 0}</strong></span>
+            <span class="ac-fc-chip">ECH : <strong>${ev.echantillon || 0}</strong></span>
+            <span class="ac-fc-chip">OK : <strong style="color:#059669;">${ev.nombreOk || 0}</strong></span>
+            <span class="ac-fc-chip">KO : <strong style="color:#DC2626;">${ev.nombreKo || 0}</strong></span>
+            <span class="ac-fc-chip">TC : <strong>${ev.tauxConformite || '0.00'}%</strong></span>
+            <span class="ac-fc-chip ac-fc-chip-lock"><i class="fa-solid fa-shield-halved"></i> Avis Chef de Centre : exclu IA</span>
+            <div style="width:100%;font-size:0.74rem;color:#334155;margin-top:2px;"><strong>PC :</strong> ${esc(pcTitle)}</div>
+        `;
+    }
+
+    /**
+     * Extrait les chiffres POP / ECH / OK / KO éventuellement mentionnés dans un brouillon ou dictée vocale.
+     */
+    function extraireChiffresFC(texte) {
+        const s = String(texte || '');
+        const findNum = (regexList) => {
+            for (const rx of regexList) {
+                const m = s.match(rx);
+                if (m && m[1] !== undefined) {
+                    const n = parseInt(String(m[1]).replace(/\s+/g, ''), 10);
+                    if (!isNaN(n) && n >= 0) return n;
+                }
+            }
+            return null;
+        };
+
+        const pop = findNum([
+            /\b(?:pop(?:ulation)?)\s*[:=de\s]{1,4}(\d+)/i,
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:au\s+total|en\s+population)/i
+        ]);
+        const ech = findNum([
+            /\b(?:ech(?:antillon)?|[eé]chantillon)\s*[:=de\s]{1,4}(\d+)/i,
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?)/i
+        ]);
+        const ok = findNum([
+            /\b(?:ok|conformes?)\s*[:=de\s]{1,4}(\d+)/i,
+            /(\d+)\s*(?:conformes?|ok\b)/i
+        ]);
+        const ko = findNum([
+            /\b(?:ko|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)\s*[:=de\s]{1,4}(\d+)/i,
+            /(\d+)\s*(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
+        ]);
+
+        if (pop === null && ech === null && ok === null && ko === null) return null;
+
+        let fPop = pop;
+        let fEch = ech;
+        let fOk = ok;
+        let fKo = ko;
+
+        if (fEch === null && fOk !== null && fKo !== null) fEch = fOk + fKo;
+        if (fEch !== null && fOk === null && fKo !== null) fOk = Math.max(0, fEch - fKo);
+        if (fEch !== null && fKo === null && fOk !== null) fKo = Math.max(0, fEch - fOk);
+        if (fPop === null && fEch !== null) fPop = fEch;
+        if (fPop !== null && fEch !== null && fEch > fPop) fPop = fEch;
+        if (fEch !== null && fOk !== null && fOk > fEch) fOk = fEch;
+        if (fEch !== null && fOk !== null) fKo = Math.max(0, fEch - fOk);
+
+        const tc = (fEch && fEch > 0 && fOk !== null) ? ((fOk / fEch) * 100).toFixed(2) : null;
+        return { population: fPop, echantillon: fEch, nombreOk: fOk, nombreKo: fKo, tauxConformite: tc };
+    }
+
+    function buildVirtualRecordFromPC(idx) {
+        const m = getMission() || {};
+        const meta = m.metadata || {};
+        const pts = getPoints();
+        const p = pts[idx];
+        if (!p) return null;
+        const ev = p.eval || {};
+        const proc = getItemValSafe(p, ['Processus', 'processus']);
+        const risque = getItemValSafe(p, ['Intitulé du risque', 'Intitulé risque', 'risque']);
+        const controle = getItemValSafe(p, ['Intitulé Contrôle', 'Intitulé de contrôle', 'controle']);
+        const pcTitle = getItemValSafe(p, ['Points de contrôle', 'Point de contrôle', 'pc']);
+        const stMap = { CLOTURE: 'Clôturée', NON_CLOTURE: 'Non clôturée', EN_COURS: 'En cours' };
+        const tcNum = parseFloat(ev.tauxConformite || 0);
+        const niv = tcNum < 60 ? 'Critique' : (tcNum < 80 ? 'Élevé' : (tcNum < 95 ? 'Modéré' : 'Faible'));
+
+        return {
+            dateAlerte: p._bddDateControle || meta.dateControle || '',
+            regionConcernee: meta.region || '',
+            centreConcerne: meta.entite || '',
+            controleur: meta.controleurs || '',
+            etatAlerte: stMap[ev.statutConstat] || 'En cours',
+            objet: `${proc} — ${pcTitle}`,
+            description: ev.constat || '',
+            niveauRisque: niv,
+            risqueIdentifie: risque || controle || '',
+            recommandation: ev.recommandation || '',
+            avisResponsable: ev.avisResponsable || '',
+            // Champs métier FC natifs
+            processus: proc,
+            controle: controle,
+            pc: pcTitle,
+            population: ev.population || 0,
+            echantillon: ev.echantillon || 0,
+            nombreOk: ev.nombreOk || 0,
+            nombreKo: ev.nombreKo || 0,
+            tauxConformite: ev.tauxConformite || '0.00',
+            statutConstat: ev.statutConstat || 'EN_COURS'
+        };
+    }
+
+    function pushUndoSnapshot(indices, label = '') {
+        const pts = getPoints();
+        const snap = {
+            label,
+            at: new Date().toISOString(),
+            items: indices.map(i => ({
+                idx: i,
+                evalCopy: pts[i] && pts[i].eval ? JSON.parse(JSON.stringify(pts[i].eval)) : null
+            }))
+        };
+        undoStack.push(snap);
+        if (undoStack.length > 20) undoStack.shift();
+        updateUndoButtons();
+    }
+
+    function updateUndoButtons() {
+        const hasUndo = undoStack.length > 0;
+        const b1 = document.getElementById('ac-btn-undo-reformuler');
+        const b2 = document.getElementById('ac-chat-undo-inline');
+        if (b1) b1.disabled = !hasUndo;
+        if (b2) b2.disabled = !hasUndo;
+    }
+
+    function performUndo() {
+        if (undoStack.length === 0) return;
+        const snap = undoStack.pop();
+        const pts = getPoints();
+        (snap.items || []).forEach(({ idx, evalCopy }) => {
+            if (pts[idx] && evalCopy) {
+                // Préserver toujours avisResponsable courant (saisi par le Chef de Centre)
+                const currentAvis = pts[idx].eval ? pts[idx].eval.avisResponsable : '';
+                pts[idx].eval = Object.assign({}, evalCopy, { avisResponsable: currentAvis });
+            }
+        });
+        persistAndRefreshFC();
+        updateUndoButtons();
+        showFeedback('ok', '↩ Version précédente restaurée', `Annulation de « ${snap.label || 'dernière modification IA'} » effectuée. L'avis du Chef de Centre reste intact.`);
+    }
+
+    /**
+     * Applique un patch IA sur un PC donné — JAMAIS sur avisResponsable !
+     */
+    function applyPatchToPC(idx, patch, metricsOverride = null) {
+        const pts = getPoints();
+        const p = pts[idx];
+        if (!p || !p.eval) return false;
+        const IA = window.AgentControleurIA;
+        const fmt = (txt) => (IA && typeof IA.formaterTexteNumerote === 'function') ? IA.formaterTexteNumerote(txt) : txt;
+        let changed = false;
+
+        if (metricsOverride && typeof metricsOverride === 'object') {
+            if (metricsOverride.population !== null && metricsOverride.population !== undefined) {
+                p.eval.population = metricsOverride.population; changed = true;
+            }
+            if (metricsOverride.echantillon !== null && metricsOverride.echantillon !== undefined) {
+                p.eval.echantillon = metricsOverride.echantillon; changed = true;
+            }
+            if (metricsOverride.nombreOk !== null && metricsOverride.nombreOk !== undefined) {
+                p.eval.nombreOk = metricsOverride.nombreOk; changed = true;
+            }
+            if (metricsOverride.echantillon > 0) {
+                if (p.eval.nombreOk > p.eval.echantillon) p.eval.nombreOk = p.eval.echantillon;
+                p.eval.nombreKo = Math.max(0, p.eval.echantillon - p.eval.nombreOk);
+                p.eval.tauxConformite = ((p.eval.nombreOk / p.eval.echantillon) * 100).toFixed(2);
+                if (p.eval.nombreKo === 0) p.eval.statutConstat = 'CLOTURE';
+                else if (!p.eval.statutConstat || p.eval.statutConstat === 'CLOTURE') p.eval.statutConstat = 'EN_COURS';
+                changed = true;
+            }
+        }
+
+        if (patch && typeof patch === 'object') {
+            const newConstat = patch.constat || patch.description;
+            const newReco = patch.recommandation;
+            if (typeof newConstat === 'string' && newConstat.trim()) {
+                p.eval.constat = fmt(newConstat.trim());
+                changed = true;
+            }
+            if (typeof newReco === 'string' && newReco.trim()) {
+                p.eval.recommandation = fmt(newReco.trim());
+                changed = true;
+            }
+            // RÈGLE ABSOLUE : ne JAMAIS modifier p.eval.avisResponsable !
+        }
+        return changed;
+    }
+
+    function persistAndRefreshFC() {
+        try {
+            if (typeof window.sauvegarderLocalement === 'function') window.sauvegarderLocalement();
+            if (typeof window.renderPage === 'function') window.renderPage();
+        } catch (e) {}
+        syncPcSelectorFromMission();
+    }
+
+    function showFeedback(level, title, bodyHtml, extraHtml = '') {
+        const zone = document.getElementById('ac-feedback-zone');
+        if (!zone) return;
+        const cls = level === 'critique' ? 'ac-lvl-critique' : (level === 'warning' ? 'ac-lvl-warning' : 'ac-lvl-ok');
+        zone.innerHTML = `
+            <div class="ac-alert-card ${cls}">
+                <div style="font-weight:800;font-size:0.86rem;margin-bottom:4px;">${title}</div>
+                <div style="font-size:0.81rem;line-height:1.48;">${bodyHtml}</div>
+                ${extraHtml || ''}
+            </div>
+        `;
+    }
+
+    function updateEngineBadge() {
+        const IA = window.AgentControleurIA;
+        const badge = document.getElementById('ac-engine-badge');
+        const banner = document.getElementById('ac-chat-llm-banner');
+        if (!IA) return;
+        const cfg = IA.getHybridConfig ? IA.getHybridConfig() : { mode: 'EXPERT_LOCAL' };
+        const isCloud = IA.isCloudModeReady ? IA.isCloudModeReady() : false;
+        const isAdmin = Boolean(window.FCIAuth && typeof window.FCIAuth.isAdmin === 'function' && window.FCIAuth.isAdmin());
+
+        if (badge) {
+            if (isCloud) {
+                badge.textContent = `IA Hybride (${cfg.provider} · ${cfg.model})`;
+                badge.style.background = '#ECFDF5';
+                badge.style.color = '#065F46';
+                badge.style.borderColor = '#6EE7B7';
+            } else {
+                badge.textContent = 'Moteur Expert Barid (100 % Intégré)';
+                badge.style.background = '#EFF6FF';
+                badge.style.color = '#003366';
+                badge.style.borderColor = '#BFDBFE';
+            }
+        }
+        if (banner) {
+            if (isCloud) {
+                banner.style.background = '#ECFDF5';
+                banner.style.color = '#065F46';
+                banner.innerHTML = `<span><i class="fa-solid fa-bolt"></i> Mode IA Cloud Hybride actif (<strong>${esc(cfg.provider)} / ${esc(cfg.model)}</strong>) avec repli automatique Moteur Expert Barid.</span>${isAdmin ? '<a href="GestionAcces.html#tabAgentIA" style="color:#065F46;font-weight:800;text-decoration:underline;">Paramétrer ↗</a>' : ''}`;
+            } else {
+                banner.style.background = '#EFF6FF';
+                banner.style.color = '#1E3A8A';
+                banner.innerHTML = `<span><i class="fa-solid fa-microchip"></i> Moteur Expert Barid 100 % intégré actif (hors-ligne, 0 clé requise).</span>${isAdmin ? '<a href="GestionAcces.html#tabAgentIA" style="color:#1D4ED8;font-weight:800;text-decoration:underline;">Activer IA Cloud (Admin) ↗</a>' : ''}`;
+            }
+        }
+    }
+
+    function renderActiveProposalsBar() {
+        const bar = document.getElementById('ac-active-proposals-bar');
+        if (!bar) return;
+        if (!activeProposals || activeProposals.length === 0) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            return;
+        }
+        bar.style.display = 'flex';
+        bar.innerHTML = `
+            <span style="font-size:0.74rem;font-weight:800;color:#003366;"><i class="fa-solid fa-bookmark"></i> Consignes IA mémorisées (${activeProposals.length}) :</span>
+            ${activeProposals.map((txt, idx) => `
+                <span class="ac-active-pill">
+                    ${esc(txt.length > 52 ? txt.slice(0, 52) + '…' : txt)}
+                    <button type="button" data-remove-prop="${idx}" title="Retirer cette consigne" style="background:none;border:none;color:#991B1B;font-weight:800;cursor:pointer;margin-left:4px;">×</button>
+                </span>
+            `).join('')}
+            <button type="button" id="ac-clear-all-props" class="ac-btn ac-btn-ghost" style="padding:2px 8px;font-size:0.71rem;">Tout effacer</button>
+        `;
+        bar.querySelectorAll('[data-remove-prop]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const i = parseInt(btn.getAttribute('data-remove-prop'), 10);
+                saveProposals(activeProposals.filter((_, k) => k !== i));
+            });
+        });
+        const clr = document.getElementById('ac-clear-all-props');
+        if (clr) clr.addEventListener('click', () => saveProposals([]));
+    }
+
+    function enrichirBrouillonAvecContextePC(brouillon, idx) {
+        const rec = buildVirtualRecordFromPC(idx);
+        if (!rec) return brouillon;
+        const entete = [
+            `Contexte Fiche de Contrôle (PC #${idx + 1}) :`,
+            `- Processus : ${rec.processus || '--'}`,
+            `- Risque : ${rec.risqueIdentifie || '--'}`,
+            `- Contrôle : ${rec.controle || '--'}`,
+            `- Point de contrôle (PC) : ${rec.pc || '--'}`,
+            `- Indicateurs chiffrés : Population (POP) = ${rec.population}, Échantillon (ECH) = ${rec.echantillon}, Conformes (OK) = ${rec.nombreOk}, Anomalies (KO) = ${rec.nombreKo}, Taux de Conformité (TC) = ${rec.tauxConformite}%`
+        ].join('\n');
+        return `${entete}\n\nNotes terrain du contrôleur :\n${brouillon}`;
+    }
+
+    // ==================== 1. GÉNÉRER LE PC DE A À Z ====================
+    async function handleGenerateAll() {
+        const IA = window.AgentControleurIA;
+        const pts = getPoints();
+        if (pts.length === 0) {
+            showFeedback('warning', 'Aucun Point de Contrôle (PC) chargé', 'Chargez d\'abord une fiche depuis la Planification, la BDD ou cliquez sur <strong>Mode démo</strong> avant de générer.');
+            return;
+        }
+        const rawDraft = (document.getElementById('ac-brouillon-input')?.value || '').trim();
+        const indices = getSelectedPcIndices();
+        const opts = getWritingOptions();
+
+        if (!rawDraft && indices.length === 1 && !pts[indices[0]].eval?.constat) {
+            showFeedback('warning', 'Brouillon requis', 'Saisissez quelques tirets (constats, chiffres POP/ECH/OK/KO), dictez au micro ou chargez un exemple multi-processus puis relancez.');
+            return;
+        }
+
+        const btn = document.getElementById('ac-btn-generate-all');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Génération en cours...'; }
+
+        try {
+            pushUndoSnapshot(indices, 'Génération IA de A à Z');
+            const metricsParsed = extraireChiffresFC(rawDraft);
+            let updatedCount = 0;
+
+            for (const idx of indices) {
+                const draftToUse = rawDraft || `PC : ${getItemValSafe(pts[idx], ['Points de contrôle', 'Point de contrôle'])}. Constat initial : ${pts[idx].eval?.constat || 'vérification terrain'}`;
+                const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
+                const result = await IA.genererFicheDepuisBrouillon(enrichedDraft, opts);
+                const patch = (result && result.patch) ? result.patch : (result || {});
+                const applyMetrics = (indices.length === 1) ? metricsParsed : null;
+                if (applyPatchToPC(idx, patch, applyMetrics)) updatedCount++;
+            }
+
+            persistAndRefreshFC();
+            const labelCible = indices.length > 1 ? `${updatedCount} PC de la fiche` : `PC #${indices[0] + 1}`;
+            const mInfo = (indices.length === 1 && metricsParsed)
+                ? `<br><strong>Chiffres extraits &amp; calculés :</strong> POP=${metricsParsed.population ?? '--'}, ECH=${metricsParsed.echantillon ?? '--'}, OK=${metricsParsed.nombreOk ?? '--'}, KO=${metricsParsed.nombreKo ?? '--'}, TC=${metricsParsed.tauxConformite ?? '--'}%`
+                : '';
+            showFeedback('ok', `⚡ Génération IA appliquée sur ${labelCible}`,
+                `Constat et Recommandation SMART rédigés (Niveau : <strong>${esc(opts.niveauRedaction)}</strong> · Style : <strong>${esc(opts.styleTexte)}</strong>). L'<strong>Avis du Chef de Centre</strong> reste strictement intact (facultatif).${mInfo}`);
+        } catch (err) {
+            showFeedback('critique', 'Erreur lors de la génération IA', esc(err.message || err));
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ Générer le PC de A à Z'; }
+        }
+    }
+
+    // ==================== 2. AMÉLIORER SAISIE MANUELLE ====================
+    async function handleImproveManual() {
+        const IA = window.AgentControleurIA;
+        const pts = getPoints();
+        if (pts.length === 0) {
+            showFeedback('warning', 'Aucun PC chargé', 'Chargez une fiche de contrôle ou cliquez sur Mode démo.');
+            return;
+        }
+        const indices = getSelectedPcIndices();
+        const opts = getWritingOptions();
+        const btn = document.getElementById('ac-btn-improve-manual');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Amélioration...'; }
+
+        try {
+            pushUndoSnapshot(indices, 'Amélioration saisie manuelle');
+            let count = 0;
+            for (const idx of indices) {
+                const snap = buildVirtualRecordFromPC(idx);
+                if (!snap.description && !snap.recommandation) continue;
+                const res = await IA.ameliorerSaisieManuelle(snap, opts);
+                const patch = (res && res.patch) ? res.patch : (res || {});
+                if (applyPatchToPC(idx, patch)) count++;
+            }
+            persistAndRefreshFC();
+            if (count === 0) {
+                showFeedback('warning', 'Aucun texte manuel détecté', 'Saisissez au moins un début de Constat ou de Recommandation sur le PC ciblé, ou utilisez « Générer le PC de A à Z » depuis un brouillon.');
+            } else {
+                showFeedback('ok', `✨ Saisie manuelle améliorée (${count} PC)`,
+                    `Constat et Recommandation reformulés et structurés selon le niveau <strong>${esc(opts.niveauRedaction)}</strong>. L'Avis du Chef de Centre n'a pas été modifié.`);
+            }
+        } catch (err) {
+            showFeedback('critique', 'Erreur amélioration saisie manuelle', esc(err.message || err));
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '✨ Améliorer ma saisie manuelle'; }
+        }
+    }
+
+    // ==================== 3. REFORMULATION ITÉRATIVE ====================
+    async function handleReformuler(cible) {
+        const IA = window.AgentControleurIA;
+        const pts = getPoints();
+        if (pts.length === 0) {
+            showFeedback('warning', 'Aucun PC chargé', 'Chargez une fiche avant de reformuler.');
+            return;
+        }
+        const indices = (cible === 'TOUS_PC') ? pts.map((_, i) => i) : getSelectedPcIndices();
+        const iaCible = cible === 'CONSTAT' ? 'ALERTE' : (cible === 'RECOMMANDATION' ? 'RECOMMANDATION' : 'TOUT');
+        const opts = getWritingOptions();
+
+        try {
+            pushUndoSnapshot(indices, `Reformulation (${cible})`);
+            reformulerIterCount++;
+            let count = 0;
+            for (const idx of indices) {
+                const snap = buildVirtualRecordFromPC(idx);
+                const res = await IA.reformulerChampOuFiche(snap, iaCible, opts);
+                const patch = (res && res.patch) ? res.patch : (res || {});
+                // Filtrer strictement selon la cible demandée
+                const filteredPatch = {};
+                if (cible === 'CONSTAT') {
+                    filteredPatch.description = patch.description || patch.constat;
+                } else if (cible === 'RECOMMANDATION') {
+                    filteredPatch.recommandation = patch.recommandation;
+                } else {
+                    filteredPatch.description = patch.description || patch.constat;
+                    filteredPatch.recommandation = patch.recommandation;
+                }
+                if (applyPatchToPC(idx, filteredPatch)) count++;
+            }
+            persistAndRefreshFC();
+            const iterEl = document.getElementById('ac-reformuler-iter');
+            if (iterEl) iterEl.textContent = `Itération #${reformulerIterCount} appliquée (${count} PC)`;
+            showFeedback('ok', `🔄 Reformulation appliquée (Itération #${reformulerIterCount})`,
+                `Cible : <strong>${esc(cible)}</strong> sur ${indices.length > 1 ? indices.length + ' PC' : 'PC #' + (indices[0] + 1)}. Cliquez de nouveau pour explorer une autre formulation ou utilisez <strong>↩ Version précédente</strong>.`);
+        } catch (err) {
+            showFeedback('critique', 'Erreur lors de la reformulation', esc(err.message || err));
+        }
+    }
+
+    // ==================== 4. QUALIFIER RISQUE ====================
+    async function handleQualifierRisque() {
+        const IA = window.AgentControleurIA;
+        const idx = getPrimaryPcIndex();
+        if (idx < 0) {
+            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle.');
+            return;
+        }
+        const snap = buildVirtualRecordFromPC(idx);
+        const res = await IA.qualifierRisque(snap, getWritingOptions());
+        const tc = parseFloat(snap.tauxConformite || 0);
+        const ko = parseInt(snap.nombreKo || 0, 10);
+        const niv = (res && res.niveauRisque) || (tc < 60 ? 'Critique' : (tc < 80 ? 'Élevé' : (tc < 95 ? 'Modéré' : 'Faible')));
+        const lvlCls = (niv === 'Critique' || niv === 'Élevé') ? 'critique' : (niv === 'Modéré' ? 'warning' : 'ok');
+        const risqueTxt = (res && res.risqueIdentifie) || snap.risqueIdentifie || 'Risque opérationnel et de conformité.';
+
+        showFeedback(lvlCls, `🎯 Qualification du risque — PC #${idx + 1} : Niveau ${esc(niv)}`,
+            `<strong>Indicateurs PC :</strong> POP=${snap.population} · ECH=${snap.echantillon} · OK=${snap.nombreOk} · KO=${ko} · <strong>TC=${snap.tauxConformite}%</strong><br>` +
+            `<strong>Risque référentiel :</strong> ${esc(snap.risqueIdentifie || '--')}<br>` +
+            `<strong>Analyse IA :</strong> ${esc(risqueTxt)}`);
+    }
+
+    // ==================== 5. RECOMMANDATION SMART ====================
+    async function handleRecommandationSMART() {
+        const IA = window.AgentControleurIA;
+        const indices = getSelectedPcIndices();
+        if (indices.length === 0) {
+            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle.');
+            return;
+        }
+        pushUndoSnapshot(indices, 'Recommandation SMART');
+        const opts = getWritingOptions();
+        let count = 0;
+        for (const idx of indices) {
+            const snap = buildVirtualRecordFromPC(idx);
+            const res = await IA.genererRecommandationSMART(snap, opts);
+            const reco = (res && (res.recommandation || res.text)) || (typeof res === 'string' ? res : '');
+            if (reco && applyPatchToPC(idx, { recommandation: reco })) count++;
+        }
+        persistAndRefreshFC();
+        showFeedback('ok', `💡 Recommandation SMART générée (${count} PC)`,
+            `Plan d'action mesurable et assorti d'un délai cible intégré dans le champ <strong>Recommandation</strong> (Avis Chef de Centre intact).`);
+    }
+
+    // ==================== 6. CONTRÔLE QUALITÉ & COHÉRENCE IA (SPÉCIFIQUE FC) ====================
+    function auditerPointsFC(indices) {
+        const pts = getPoints();
+        const anomalies = [];
+        let maxScore = 0;
+        let earnedScore = 0;
+
+        indices.forEach((idx) => {
+            const p = pts[idx];
+            if (!p || !p.eval) return;
+            const ev = p.eval;
+            const pcLabel = `PC #${idx + 1}`;
+            const pop = parseFloat(ev.population) || 0;
+            const ech = parseFloat(ev.echantillon) || 0;
+            const ok = parseFloat(ev.nombreOk) || 0;
+            const ko = parseFloat(ev.nombreKo) || 0;
+            const tc = parseFloat(ev.tauxConformite) || 0;
+            const constat = String(ev.constat || '').trim();
+            const reco = String(ev.recommandation || '').trim();
+            const statut = String(ev.statutConstat || 'EN_COURS').toUpperCase();
+
+            maxScore += 100;
+            let pcScore = 100;
+
+            if (ech <= 0) {
+                pcScore -= 25;
+                anomalies.push({
+                    level: 'critique', idx,
+                    msg: `${pcLabel} : Échantillon (ECH) manquant ou nul.`,
+                    fixType: null
+                });
+            }
+            if (pop > 0 && ech > pop) {
+                pcScore -= 30;
+                anomalies.push({
+                    level: 'critique', idx,
+                    msg: `${pcLabel} : Incohérence mathématique — Échantillon (${ech}) > Population (${pop}).`,
+                    fixType: 'FIX_ECH_POP'
+                });
+            }
+            if (ech > 0 && (ok + ko !== ech)) {
+                pcScore -= 20;
+                anomalies.push({
+                    level: 'critique', idx,
+                    msg: `${pcLabel} : OK (${ok}) + KO (${ko}) ≠ Échantillon (${ech}).`,
+                    fixType: 'FIX_OK_KO'
+                });
+            }
+            if (ech > 0) {
+                const expectedTc = Number(((ok / ech) * 100).toFixed(2));
+                if (Math.abs(tc - expectedTc) > 0.2) {
+                    pcScore -= 15;
+                    anomalies.push({
+                        level: 'warning', idx,
+                        msg: `${pcLabel} : TC affiché (${tc}%) différent du calcul exact (${expectedTc}%).`,
+                        fixType: 'FIX_TC'
+                    });
+                }
+            }
+            if (!constat || constat.length < 15) {
+                pcScore -= 25;
+                anomalies.push({
+                    level: 'critique', idx,
+                    msg: `${pcLabel} : Constat manquant ou trop bref (${constat.length} car.).`,
+                    fixType: 'FIX_GEN_CONSTAT'
+                });
+            }
+            if (!reco || reco.length < 15) {
+                pcScore -= 20;
+                anomalies.push({
+                    level: 'critique', idx,
+                    msg: `${pcLabel} : Recommandation manquante ou trop brève.`,
+                    fixType: 'FIX_GEN_RECO'
+                });
+            }
+            if (ech > 0 && ko === 0 && tc >= 99.9 && statut === 'NON_CLOTURE') {
+                pcScore -= 10;
+                anomalies.push({
+                    level: 'warning', idx,
+                    msg: `${pcLabel} : TC = 100 % (0 anomalie KO) mais statut « Non clôturé ».`,
+                    fixType: 'FIX_STATUT_CLOTURE'
+                });
+            }
+            if (ech > 0 && ko > 0 && statut === 'CLOTURE' && !String(ev.avisResponsable || '').trim()) {
+                pcScore -= 5;
+                anomalies.push({
+                    level: 'warning', idx,
+                    msg: `${pcLabel} : ${ko} anomalie(s) KO relevée(s) avec statut « Clôturé » — vérifiez que la régularisation est bien documentée dans le constat.`,
+                    fixType: null
+                });
+            }
+            earnedScore += Math.max(0, pcScore);
+        });
+
+        const score = maxScore > 0 ? Math.round((earnedScore / maxScore) * 100) : 0;
+        return {
+            score,
+            anomalies,
+            critiquesCount: anomalies.filter(a => a.level === 'critique').length
+        };
+    }
+
+    async function applyAutoFixFC(fixType, idx) {
+        const pts = getPoints();
+        const p = pts[idx];
+        if (!p || !p.eval) return;
+        pushUndoSnapshot([idx], `Correction auto ${fixType}`);
+        const ev = p.eval;
+
+        if (fixType === 'FIX_ECH_POP') {
+            ev.echantillon = ev.population;
+            if (ev.nombreOk > ev.echantillon) ev.nombreOk = ev.echantillon;
+            ev.nombreKo = Math.max(0, ev.echantillon - ev.nombreOk);
+            ev.tauxConformite = ev.echantillon > 0 ? ((ev.nombreOk / ev.echantillon) * 100).toFixed(2) : '0.00';
+        } else if (fixType === 'FIX_OK_KO' || fixType === 'FIX_TC') {
+            if (ev.nombreOk > ev.echantillon) ev.nombreOk = ev.echantillon;
+            ev.nombreKo = Math.max(0, ev.echantillon - ev.nombreOk);
+            ev.tauxConformite = ev.echantillon > 0 ? ((ev.nombreOk / ev.echantillon) * 100).toFixed(2) : '0.00';
+        } else if (fixType === 'FIX_STATUT_CLOTURE') {
+            ev.statutConstat = 'CLOTURE';
+        } else if (fixType === 'FIX_GEN_RECO' && window.AgentControleurIA) {
+            const snap = buildVirtualRecordFromPC(idx);
+            const res = await window.AgentControleurIA.genererRecommandationSMART(snap, getWritingOptions());
+            const reco = (res && (res.recommandation || res.text)) || '';
+            if (reco) applyPatchToPC(idx, { recommandation: reco });
+        } else if (fixType === 'FIX_GEN_CONSTAT' && window.AgentControleurIA) {
+            const draft = enrichirBrouillonAvecContextePC(ev.constat || 'Vérification terrain réalisée sur échantillon.', idx);
+            const res = await window.AgentControleurIA.genererFicheDepuisBrouillon(draft, getWritingOptions());
+            if (res && res.patch) applyPatchToPC(idx, { description: res.patch.description || res.patch.constat });
+        }
+
+        persistAndRefreshFC();
+        handleQualityCheck();
+    }
+
+    function handleQualityCheck() {
+        const indices = getSelectedPcIndices();
+        if (indices.length === 0) {
+            showFeedback('warning', 'Aucun PC chargé', 'Chargez une fiche de contrôle pour lancer l\'audit qualité.');
+            return;
+        }
+        const audit = auditerPointsFC(indices);
+        const lvl = audit.critiquesCount > 0 ? 'critique' : (audit.anomalies.length > 0 ? 'warning' : 'ok');
+        const listHtml = audit.anomalies.length === 0
+            ? '<div>✅ Aucune anomalie détectée. Cohérence mathématique (POP/ECH/OK/KO/TC) et rédactionnelle validée. <em>(L\'Avis du Chef de Centre reste facultatif et non contrôlé.)</em></div>'
+            : `<ul style="margin:6px 0 0 18px;padding:0;">${audit.anomalies.map((a, i) => `
+                <li style="margin-bottom:5px;">
+                    <strong style="color:${a.level === 'critique' ? '#991B1B' : '#92400E'};">[${a.level === 'critique' ? 'CRITIQUE' : 'ALERTE'}]</strong>
+                    ${esc(a.msg)}
+                    ${a.fixType ? ` <button type="button" class="ac-btn ac-btn-primary ac-autofix-btn" data-fix-type="${a.fixType}" data-fix-idx="${a.idx}" style="padding:2px 8px;font-size:0.71rem;margin-left:6px;">⚡ Corriger en 1 clic</button>` : ''}
+                </li>
+            `).join('')}</ul>`;
+
+        showFeedback(lvl, `✅ Contrôle Qualité IA FC — Score : ${audit.score}/100 (${indices.length} PC audité(s))`, listHtml);
+        document.querySelectorAll('.ac-autofix-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                applyAutoFixFC(btn.getAttribute('data-fix-type'), parseInt(btn.getAttribute('data-fix-idx'), 10));
+            });
+        });
+    }
+
+    // ==================== 7. DOUBLONS & RÉCURRENCES MULTI-ANNÉES ====================
+    function handleDuplicatesCheck() {
+        const IA = window.AgentControleurIA;
+        const idx = getPrimaryPcIndex();
+        if (idx < 0) {
+            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle.');
+            return;
+        }
+        const snap = buildVirtualRecordFromPC(idx);
+        const db = (typeof window.FCIDatabase !== 'undefined' && typeof window.FCIDatabase.getDB === 'function')
+            ? window.FCIDatabase.getDB()
+            : { constatsControle: [] };
+        const history = (db.constatsControle || []).map(c => ({
+            id: c.idConstat,
+            dateAlerte: c.date || c.dateControle || '',
+            regionConcernee: c.region || '',
+            centreConcerne: c.entite || c.site || '',
+            objet: `${c.processus || ''} — ${c.pc || ''}`,
+            description: c.constat || '',
+            etatAlerte: c.statut || ''
+        }));
+
+        const res = IA.detecterDoublonsEtRecurrences(snap, history);
+        const matches = (res && (res.doublons || res.matches || res.recurrences)) || [];
+        const total = matches.length;
+        if (total === 0) {
+            showFeedback('ok', `🔍 Aucun doublon ni récurrence détecté — PC #${idx + 1}`,
+                `Scan complet de la BDD multi-années (${history.length} constat(s) FC analysé(s)) : aucune récurrence similaire trouvée sur ce site / PC.`);
+        } else {
+            const itemsHtml = matches.slice(0, 6).map(m => {
+                const sim = m.similarite !== undefined ? `${Math.round(m.similarite * 100)}%` : (m.score ? `${m.score}%` : '--');
+                const a = m.alerte || m;
+                return `<li><strong>${esc(a.dateAlerte || '--')}</strong> · ${esc(a.centreConcerne || '--')} (${esc(a.regionConcernee || '--')}) — <strong>Similarité ${esc(sim)}</strong> : ${esc(String(a.description || a.objet || '').slice(0, 120))}</li>`;
+            }).join('');
+            showFeedback('warning', `⚠️ ${total} doublon(s) / récurrence(s) détecté(s) sur la BDD multi-années`,
+                `<ul style="margin:6px 0 0 18px;">${itemsHtml}</ul>`);
+        }
+    }
+
+    // ==================== 8. AIDE SUIVI 2ᵉ CONTRÔLE ====================
+    async function handleAideSuivi() {
+        const IA = window.AgentControleurIA;
+        const idx = getPrimaryPcIndex();
+        if (idx < 0) {
+            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle.');
+            return;
+        }
+        const snap = buildVirtualRecordFromPC(idx);
+        const res = await IA.evaluerSuiviDeuxiemeControle(snap, getWritingOptions());
+        const statutRec = (res && (res.statutRecommande || res.etatRecommande)) || (parseFloat(snap.tauxConformite) >= 95 ? 'Clôturée' : 'En cours');
+        const note = (res && (res.noteSuivi || res.synthese || res.explication)) || 'Poursuivre le suivi jusqu\'à régularisation probante des anomalies KO.';
+        const codeStatutFC = /cl[oô]tur/i.test(statutRec) && !/non/i.test(statutRec)
+            ? 'CLOTURE'
+            : (/non/i.test(statutRec) ? 'NON_CLOTURE' : 'EN_COURS');
+
+        const actionsHtml = `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="ac-btn ac-btn-primary" id="ac-apply-suivi-status" style="padding:4px 10px;font-size:0.75rem;">✓ Appliquer le statut « ${esc(statutRec)} » sur PC #${idx + 1}</button>
+                <button type="button" class="ac-btn ac-btn-outline" id="ac-copy-suivi-note" style="padding:4px 10px;font-size:0.75rem;">📋 Copier la note de suivi</button>
+            </div>
+        `;
+        showFeedback('ok', `🔁 Aide Suivi (2ᵉ contrôle) — PC #${idx + 1}`,
+            `<strong>Statut recommandé :</strong> ${esc(statutRec)} (TC actuel : ${snap.tauxConformite}% · KO : ${snap.nombreKo})<br>` +
+            `<strong>Avis Chef de Centre (lu en lecture seule) :</strong> ${esc(snap.avisResponsable || 'Non renseigné')}<br>` +
+            `<strong>Analyse &amp; Note de suivi :</strong> ${esc(note)}`, actionsHtml);
+
+        document.getElementById('ac-apply-suivi-status')?.addEventListener('click', () => {
+            const pts = getPoints();
+            if (pts[idx] && pts[idx].eval) {
+                pushUndoSnapshot([idx], 'Application statut suivi IA');
+                pts[idx].eval.statutConstat = codeStatutFC;
+                persistAndRefreshFC();
+                showFeedback('ok', 'Statut mis à jour', `Le statut du PC #${idx + 1} a été positionné sur <strong>${esc(statutRec)}</strong>.`);
+            }
+        });
+        document.getElementById('ac-copy-suivi-note')?.addEventListener('click', () => {
+            navigator.clipboard?.writeText(note).catch(() => {});
+            showFeedback('ok', 'Note copiée', 'La note de suivi a été copiée dans le presse-papiers.');
+        });
+    }
+
+    // ==================== 9. DIALOGUE INTERACTIF (CHAT) ====================
+    function appendChatBubble(role, textHtml) {
+        const box = document.getElementById('ac-chat-messages');
+        if (!box) return;
+        const isAgent = role === 'agent';
+        const div = document.createElement('div');
+        div.className = `ac-chat-msg ${isAgent ? 'ac-chat-msg-agent' : 'ac-chat-msg-user'}`;
+        div.innerHTML = isAgent
+            ? `<div style="display:flex;gap:8px;align-items:flex-start;"><img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="AC" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1.5px solid #EAAA00;flex-shrink:0;"><div style="flex:1;">${textHtml}</div></div>`
+            : `<div><strong>Vous :</strong> ${textHtml}</div>`;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    async function handleChatValidate() {
+        const IA = window.AgentControleurIA;
+        const input = document.getElementById('ac-chat-input');
+        const msg = (input?.value || '').trim();
+        if (!msg) return;
+        const pts = getPoints();
+        if (pts.length === 0) {
+            appendChatBubble('agent', 'Chargez d\'abord une Fiche de Contrôle (ou cliquez sur <strong>Mode démo</strong>) pour que je puisse l\'ajuster.');
+            return;
+        }
+
+        input.value = '';
+        appendChatBubble('user', esc(msg));
+
+        // Mémoriser la consigne pour les prochaines générations / reformulations
+        if (!activeProposals.includes(msg)) {
+            saveProposals([msg, ...activeProposals]);
+        }
+
+        const cibleSel = document.getElementById('ac-chat-cible')?.value || 'AUTO';
+        const iaCible = cibleSel === 'CONSTAT' ? 'ALERTE' : (cibleSel === 'RECOMMANDATION' ? 'RECOMMANDATION' : cibleSel);
+        const indices = getSelectedPcIndices();
+        const opts = getWritingOptions();
+
+        try {
+            pushUndoSnapshot(indices, `Instruction chat : ${msg.slice(0, 40)}`);
+            let updated = 0;
+            let replyText = '';
+            for (const idx of indices) {
+                const snap = buildVirtualRecordFromPC(idx);
+                const res = await IA.dialoguerAmeliorationFiche(snap, msg, { cible: iaCible, ...opts, historique: chatHistory });
+                const patch = (res && res.patch) ? res.patch : {};
+                if (applyPatchToPC(idx, patch)) updated++;
+                if (!replyText && res && (res.reponseAgent || res.reply || res.message)) {
+                    replyText = res.reponseAgent || res.reply || res.message;
+                }
+            }
+            persistAndRefreshFC();
+            chatHistory.push({ role: 'user', content: msg }, { role: 'agent', content: replyText || 'Modification appliquée.' });
+            appendChatBubble('agent', `${esc(replyText || 'Instruction appliquée avec succès sur la Fiche de Contrôle.')}<br><span style="font-size:0.72rem;color:#059669;font-weight:700;">✔ ${updated} PC mis à jour · Consigne mémorisée · Avis Chef de Centre préservé.</span>`);
+        } catch (err) {
+            appendChatBubble('agent', `<span style="color:#991B1B;">Erreur : ${esc(err.message || err)}</span>`);
+        }
+    }
+
+    // ==================== 10. DICTÉE VOCALE & IMPORT AUDIO ====================
+    async function handleMicToggle() {
+        const IA = window.AgentControleurIA;
+        const btn = document.getElementById('ac-btn-mic');
+        const statusEl = document.getElementById('ac-mic-status');
+        const meterWrap = document.getElementById('ac-mic-meter-wrap');
+        const meterFill = document.getElementById('ac-mic-meter-fill');
+        const levelTxt = document.getElementById('ac-mic-level-txt');
+        const langMode = document.getElementById('ac-mic-lang')?.value || 'GEMINI_MIC';
+        const brouillonEl = document.getElementById('ac-brouillon-input');
+
+        // Arrêt si en cours
+        if (activeAudioRecorder) {
+            try {
+                if (statusEl) statusEl.textContent = '⏳ Transcription audio en cours...';
+                const blob = await activeAudioRecorder.stop();
+                activeAudioRecorder = null;
+                if (meterWrap) meterWrap.style.display = 'none';
+                if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                if (blob && IA && typeof IA.transcrireAudioViaGemini === 'function') {
+                    const res = await IA.transcrireAudioViaGemini(blob);
+                    if (res && res.text) {
+                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + res.text;
+                        if (statusEl) statusEl.textContent = '✔ Audio transcrit avec succès dans le brouillon.';
+                    } else {
+                        if (statusEl) statusEl.textContent = res?.error || 'Transcription indisponible (activez Gemini dans GestionAcces ou choisissez FR navigateur).';
+                    }
+                }
+            } catch (e) {
+                activeAudioRecorder = null;
+                if (statusEl) statusEl.textContent = 'Erreur arrêt micro : ' + e.message;
+            }
+            return;
+        }
+        if (activeMicController) {
+            try { activeMicController.stop(); } catch (e) {}
+            activeMicController = null;
+            if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+            if (statusEl) statusEl.textContent = 'Dictée arrêtée.';
+            return;
+        }
+
+        if (langMode === 'GEMINI_MIC' && IA && typeof IA.creerEnregistreurAudioIA === 'function') {
+            try {
+                const devSel = document.getElementById('ac-mic-device-select');
+                activeAudioRecorder = IA.creerEnregistreurAudioIA({
+                    deviceId: devSel && devSel.value ? devSel.value : undefined,
+                    onLevel: (lvl) => {
+                        if (meterFill) meterFill.style.width = `${Math.max(4, Math.min(100, Math.round(lvl * 100)))}%`;
+                        if (levelTxt) levelTxt.textContent = lvl > 0.08 ? 'Voix détectée' : 'En écoute...';
+                    }
+                });
+                await activeAudioRecorder.start();
+                if (meterWrap) meterWrap.style.display = 'flex';
+                if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter & Transcrire'; }
+                if (statusEl) statusEl.textContent = '🎙 Enregistrement audio en cours (Darija + FR)... Cliquez à nouveau pour transcrire.';
+            } catch (e) {
+                activeAudioRecorder = null;
+                if (statusEl) statusEl.textContent = 'Micro indisponible : ' + (e.message || e);
+            }
+            return;
+        }
+
+        if (IA && typeof IA.creerDicteeVocale === 'function') {
+            activeMicController = IA.creerDicteeVocale({
+                lang: langMode === 'ar-MA' ? 'ar-MA' : 'fr-FR',
+                onResult: (txt) => {
+                    if (brouillonEl && txt) {
+                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + txt;
+                    }
+                },
+                onStatus: (msg) => { if (statusEl) statusEl.textContent = msg; },
+                onEnd: () => {
+                    activeMicController = null;
+                    if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                }
+            });
+            if (activeMicController && activeMicController.start) {
+                activeMicController.start();
+                if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter la dictée'; }
+            }
+        }
+    }
+
+    async function handleAudioFileImport(file) {
+        const IA = window.AgentControleurIA;
+        const statusEl = document.getElementById('ac-mic-status');
+        const brouillonEl = document.getElementById('ac-brouillon-input');
+        if (!file || !IA || typeof IA.transcrireAudioViaGemini !== 'function') return;
+        if (statusEl) statusEl.textContent = `⏳ Transcription du fichier « ${file.name} »...`;
+        try {
+            const res = await IA.transcrireAudioViaGemini(file);
+            if (res && res.text && brouillonEl) {
+                brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + res.text;
+                if (statusEl) statusEl.textContent = `✔ Fichier « ${file.name} » transcrit avec succès.`;
+            } else if (statusEl) {
+                statusEl.textContent = res?.error || 'Impossible de transcrire ce fichier audio (vérifiez la configuration Gemini dans GestionAcces).';
+            }
+        } catch (err) {
+            if (statusEl) statusEl.textContent = 'Erreur import audio : ' + (err.message || err);
+        }
+    }
+
+    // ==================== 11. STUDIO RAPPORTS & PRÉSENTATIONS ====================
+    function handleOpenStudio() {
+        const LIV = window.AgentControleurLivrables;
+        if (!LIV || typeof LIV.ouvrirStudioRapports !== 'function') {
+            showFeedback('warning', 'Studio indisponible', 'Le module Centre de rapports et présentation n\'est pas chargé.');
+            return;
+        }
+        const pts = getPoints();
+        const currentMissionAlerts = pts.map((_, idx) => buildVirtualRecordFromPC(idx)).filter(Boolean);
+        const idx = getPrimaryPcIndex();
+        const ficheCourante = idx >= 0 ? buildVirtualRecordFromPC(idx) : null;
+        LIV.ouvrirStudioRapports({
+            ficheCourante,
+            alertesSupplementaires: currentMissionAlerts,
+            sourcePage: 'FC'
+        });
+    }
+
+    // ==================== 12. COACH Q&R ====================
+    async function handleCoachAsk(questionText) {
+        const IA = window.AgentControleurIA;
+        const q = String(questionText || document.getElementById('ac-coach-input')?.value || '').trim();
+        const replyEl = document.getElementById('ac-coach-reply');
+        if (!q || !replyEl) return;
+        replyEl.style.display = 'block';
+        replyEl.innerHTML = '⏳ Analyse de votre question métier...';
+        try {
+            const ans = IA && typeof IA.repondreCoachQuestionAsync === 'function'
+                ? await IA.repondreCoachQuestionAsync(q)
+                : (IA && typeof IA.repondreCoachQuestion === 'function' ? IA.repondreCoachQuestion(q) : 'Réponse indisponible.');
+            replyEl.innerHTML = typeof ans === 'string' ? ans.replace(/\n/g, '<br>') : esc(JSON.stringify(ans));
+        } catch (e) {
+            replyEl.innerHTML = esc(e.message || e);
+        }
+    }
+
+    // ==================== SÉLECTION RAPIDE D'UN PC DEPUIS SA CARTE ====================
+    window.acSelectPcForCopilot = function (idx) {
+        const panel = document.getElementById('ac-copilot-panel');
+        const body = document.getElementById('ac-copilot-body');
+        const toggleBtn = document.getElementById('ac-toggle-body');
+        if (body && body.style.display === 'none') {
+            body.style.display = 'block';
+            if (toggleBtn) toggleBtn.textContent = 'Réduire ▲';
+        }
+        syncPcSelectorFromMission(idx);
+        if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const input = document.getElementById('ac-brouillon-input');
+        if (input) setTimeout(() => input.focus(), 300);
+    };
+
+    // ==================== GARDE NON-DESTRUCTIVE AVANT ARCHIVAGE ====================
+    window.acVerifyBeforeArchiveFC = function (idx) {
+        const audit = auditerPointsFC([idx]);
+        if (audit.critiquesCount > 0) {
+            const summary = audit.anomalies.filter(a => a.level === 'critique').map(a => '• ' + a.msg).join('\n');
+            const ok = confirm(
+                `🤖 Agent Contrôleur IA — ${audit.critiquesCount} anomalie(s) critique(s) détectée(s) sur PC #${idx + 1} (Score : ${audit.score}/100) :\n\n${summary}\n\nCliquez sur « Annuler » pour laisser AC corriger en 1 clic, ou « OK » pour archiver quand même.`
+            );
+            if (!ok) {
+                window.acSelectPcForCopilot(idx);
+                handleQualityCheck();
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // ==================== INITIALISATION DU PONT AC POUR FC ====================
+    function initBridgeFC() {
+        const IA = window.AgentControleurIA;
+        if (!IA) return;
+        if (typeof IA.configure === 'function') IA.configure({ profile: 'FCI' });
+
+        activeProposals = loadProposals();
+        renderActiveProposalsBar();
+        updateEngineBadge();
+        if (typeof IA.loadHybridConfigFromCloud === 'function') {
+            IA.loadHybridConfigFromCloud().then(updateEngineBadge).catch(() => {});
+        }
+
+        // Peupler les exemples multi-processus
+        const demoSel = document.getElementById('ac-demo-select');
+        if (demoSel && Array.isArray(IA.EXEMPLES_PROCESSUS)) {
+            demoSel.innerHTML = IA.EXEMPLES_PROCESSUS.map((ex, i) =>
+                `<option value="${i}">${esc(ex.label || ex.processus || ('Exemple ' + (i + 1)))}</option>`
+            ).join('');
+        }
+
+        // Peupler les 20 directives rapides du chat
+        const chipsBox = document.getElementById('ac-directives-chips');
+        if (chipsBox && Array.isArray(IA.DIRECTIVES_AMELIORATION_CATALOG)) {
+            chipsBox.innerHTML = IA.DIRECTIVES_AMELIORATION_CATALOG.map(d =>
+                `<button type="button" class="ac-btn ac-btn-ghost ac-dir-chip" style="padding:3px 8px;font-size:0.72rem;" data-dir="${esc(d.instruction || d.label)}">${esc(d.label)}</button>`
+            ).join('');
+            chipsBox.querySelectorAll('.ac-dir-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const inp = document.getElementById('ac-chat-input');
+                    if (inp) { inp.value = btn.getAttribute('data-dir') || ''; inp.focus(); }
+                });
+            });
+        }
+
+        // Écouteurs UI
+        document.getElementById('ac-toggle-body')?.addEventListener('click', () => {
+            const body = document.getElementById('ac-copilot-body');
+            const btn = document.getElementById('ac-toggle-body');
+            if (!body || !btn) return;
+            const hidden = body.style.display === 'none';
+            body.style.display = hidden ? 'block' : 'none';
+            btn.textContent = hidden ? 'Réduire ▲' : 'Déplier ▼';
+        });
+
+        document.getElementById('ac-fc-pc-select')?.addEventListener('change', (e) => {
+            selectedPcValue = e.target.value;
+            renderPcContextStrip();
+        });
+
+        document.getElementById('ac-btn-demo-brouillon')?.addEventListener('click', () => {
+            const idx = parseInt(document.getElementById('ac-demo-select')?.value || '0', 10);
+            const ex = (IA.EXEMPLES_PROCESSUS || [])[idx];
+            const ta = document.getElementById('ac-brouillon-input');
+            if (ex && ta) {
+                ta.value = `POP 120, ECH 30, OK 24, KO 6\n${ex.brouillon || ex.texte || ''}`;
+            }
+        });
+
+        document.getElementById('ac-btn-clear-brouillon')?.addEventListener('click', () => {
+            const ta = document.getElementById('ac-brouillon-input');
+            if (ta) ta.value = '';
+        });
+
+        document.getElementById('ac-btn-generate-all')?.addEventListener('click', handleGenerateAll);
+        document.getElementById('ac-btn-improve-manual')?.addEventListener('click', handleImproveManual);
+        document.getElementById('ac-btn-risk')?.addEventListener('click', handleQualifierRisque);
+        document.getElementById('ac-btn-reco')?.addEventListener('click', handleRecommandationSMART);
+        document.getElementById('ac-btn-quality')?.addEventListener('click', handleQualityCheck);
+        document.getElementById('ac-btn-duplicates')?.addEventListener('click', handleDuplicatesCheck);
+        document.getElementById('ac-btn-suivi')?.addEventListener('click', handleAideSuivi);
+        document.getElementById('ac-btn-dossier')?.addEventListener('click', handleOpenStudio);
+        document.getElementById('ac-btn-mic')?.addEventListener('click', handleMicToggle);
+
+        document.getElementById('ac-btn-import-audio')?.addEventListener('click', () => {
+            document.getElementById('ac-audio-file-input')?.click();
+        });
+        document.getElementById('ac-audio-file-input')?.addEventListener('change', (e) => {
+            const f = e.target.files && e.target.files[0];
+            if (f) handleAudioFileImport(f);
+            e.target.value = '';
+        });
+
+        document.getElementById('ac-btn-reformuler-toggle')?.addEventListener('click', () => {
+            const p = document.getElementById('ac-reformuler-panel');
+            if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none';
+        });
+        document.querySelectorAll('.ac-ref-target-btn').forEach(btn => {
+            btn.addEventListener('click', () => handleReformuler(btn.getAttribute('data-ref-cible')));
+        });
+        document.getElementById('ac-btn-undo-reformuler')?.addEventListener('click', performUndo);
+        document.getElementById('ac-chat-undo-inline')?.addEventListener('click', performUndo);
+
+        // Chat
+        document.getElementById('ac-btn-open-chat')?.addEventListener('click', () => {
+            const cw = document.getElementById('ac-chat-workspace');
+            if (cw) {
+                cw.style.display = 'block';
+                const msgs = document.getElementById('ac-chat-messages');
+                if (msgs && msgs.children.length === 0) {
+                    appendChatBubble('agent', 'Bonjour ! Je suis <strong>Agent Contrôleur IA (AC)</strong> adapté à la <strong>Fiche de Contrôle (FC)</strong>. Sélectionnez le PC cible ci-dessus et indiquez-moi l\'amélioration souhaitée (Constat, Recommandation, ton, délai, format FRAP…). L\'<em>Avis du Chef de Centre</em> reste toujours préservé.');
+                }
+                document.getElementById('ac-chat-input')?.focus();
+            }
+        });
+        document.getElementById('ac-chat-close')?.addEventListener('click', () => {
+            const cw = document.getElementById('ac-chat-workspace');
+            if (cw) cw.style.display = 'none';
+        });
+        document.getElementById('ac-chat-clear')?.addEventListener('click', () => {
+            chatHistory = [];
+            const msgs = document.getElementById('ac-chat-messages');
+            if (msgs) msgs.innerHTML = '';
+        });
+        document.getElementById('ac-toggle-chips')?.addEventListener('click', () => {
+            const box = document.getElementById('ac-directives-chips');
+            if (box) box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+        });
+        document.getElementById('ac-chat-validate')?.addEventListener('click', handleChatValidate);
+        document.getElementById('ac-chat-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleChatValidate();
+            }
+        });
+
+        // Coach Q&R
+        document.getElementById('ac-btn-coach-toggle')?.addEventListener('click', () => {
+            const cp = document.getElementById('ac-coach-panel');
+            if (cp) cp.style.display = cp.style.display === 'none' ? 'block' : 'none';
+        });
+        document.getElementById('ac-coach-ask')?.addEventListener('click', () => handleCoachAsk());
+        document.getElementById('ac-coach-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); handleCoachAsk(); }
+        });
+        document.querySelectorAll('.ac-coach-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const q = btn.getAttribute('data-q') || '';
+                const inp = document.getElementById('ac-coach-input');
+                if (inp) inp.value = q;
+                handleCoachAsk(q);
+            });
+        });
+
+        // Synchro permanente avec les re-renders de FicheControle.html
+        window.addEventListener('fci-fc-rendered', () => syncPcSelectorFromMission());
+        window.addEventListener('fci-auth-ready', () => {
+            updateEngineBadge();
+            if (typeof IA.loadHybridConfigFromCloud === 'function') {
+                IA.loadHybridConfigFromCloud().then(updateEngineBadge).catch(() => {});
+            }
+        });
+
+        syncPcSelectorFromMission();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBridgeFC);
+    } else {
+        initBridgeFC();
+    }
+})();

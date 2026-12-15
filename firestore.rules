@@ -1,0 +1,273 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/utilisateurs/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/utilisateurs/$(request.auth.uid)).data;
+    }
+
+    function isAdminFCI() {
+      return isSignedIn() && (
+        request.auth.uid in ['Ma7nq1ZbgxQpGeLczBPEZApWRMr1', 'p0EWIjwjCSMdROeJayVMpaF1Tf92'] ||
+        (hasUserProfile() && userProfile().role == 'ADMIN' && userProfile().actif == true)
+      );
+    }
+
+    function isActiveCollaborator() {
+      return hasUserProfile() &&
+        userProfile().actif == true &&
+        userProfile().licenseDocId is string &&
+        exists(/databases/$(database)/documents/access_licenses/$(userProfile().licenseDocId)) &&
+        get(/databases/$(database)/documents/access_licenses/$(userProfile().licenseDocId)).data.active == true;
+    }
+
+    function isSiegeFCI() {
+      return hasUserProfile() && (
+        userProfile().role in ['ADMIN', 'DIRECTEUR', 'CHEF_SERVICE'] ||
+        userProfile().region == 'SIEGE'
+      );
+    }
+
+    function userRegion() {
+      return userProfile().region;
+    }
+
+    function userUsername() {
+      return userProfile().username;
+    }
+
+    // Règle stricte des 4 parties autorisées (Auteur + Région d'appartenance + Région cible interrégionale + Siège)
+    function canManageDoc(d) {
+      return isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() || (
+            d.get('espaceSaisie', '') != 'SIEGE' && (
+              d.get('region', '') == userRegion() ||
+              d.get('controleurRegion', '') == userRegion() ||
+              d.get('auteurRegion', '') == userRegion() ||
+              d.get('creePar', '') == userUsername() ||
+              d.get('creeParId', '') == userUsername() ||
+              d.get('controleur', '') == userUsername() ||
+              d.get('controleurId', '') == userUsername()
+            )
+          )
+        )
+      );
+    }
+
+    function canReadDoc(d) {
+      return isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() || (
+            d.get('espaceSaisie', '') != 'SIEGE' && (
+              d.get('region', '') == userRegion() ||
+              d.get('controleurRegion', '') == userRegion() ||
+              d.get('auteurRegion', '') == userRegion() ||
+              d.get('creePar', '') == userUsername() ||
+              d.get('creeParId', '') == userUsername() ||
+              d.get('controleur', '') == userUsername() ||
+              d.get('controleurId', '') == userUsername()
+            )
+          )
+        )
+      );
+    }
+
+    // 1. Profils utilisateurs (aucun mot de passe stocké)
+    match /utilisateurs/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdminFCI());
+      allow list, create, update, delete: if isAdminFCI();
+    }
+
+    // 2. Licences d'accès des 40 collaborateurs (gestion exclusive Administrateur)
+    match /access_licenses/{accountId} {
+      allow get: if isSignedIn();
+      allow list, create, update, delete: if isAdminFCI();
+    }
+
+    // 3. Collections métier centrales (Missions, FC, FV) — Cloisonnement & Règle 4-parties côté serveur
+    match /fci_missions/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_constats_controle/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_constats_encaisses/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    // 4. Planifications FC & FV (incluant missions diffusées du Siège vers un contrôleur)
+    match /fci_planifications/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    // 5. Campagnes de planification Siège (strictement réservées à l'Espace Siège)
+    match /fci_campagnes/{docId} {
+      allow read, create, update: if isAdminFCI() || (isActiveCollaborator() && isSiegeFCI());
+      allow delete: if isAdminFCI();
+    }
+
+    // 6. Notifications ciblées
+    match /fci_notifications/{docId} {
+      allow read: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() ||
+          resource.data.get('destinataire', '') == userUsername() ||
+          resource.data.get('region', '') == userRegion()
+        )
+      );
+      allow create, update: if isAdminFCI() || isActiveCollaborator();
+      allow delete: if isAdminFCI();
+    }
+
+    // 7. Masques individuels « Vider la BDD » (un collaborateur ne modifie que sa propre vue, jamais les données réelles)
+    match /fci_user_hidden/{uid} {
+      allow read, write: if isAdminFCI() || (isActiveCollaborator() && request.auth.uid == uid);
+    }
+
+    // 8. Sauvegardes centralisées & Journal d'audit (exclusivement Administrateur)
+    match /fci_backups/{backupId} {
+      allow read, write: if isAdminFCI();
+    }
+
+    match /fci_audit_logs/{logId} {
+      allow read, write: if isAdminFCI();
+    }
+
+    // 9. Historique nominatif des actions BDD (Archivée, Modifiée, Suivi, Supprimée — modèle GA)
+    match /fci_actions_historique/{entryId} {
+      allow read: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() ||
+          resource.data.get('par', '') == userUsername() ||
+          resource.data.get('auteurId', '') == userUsername() ||
+          resource.data.get('regionPar', '') == userRegion() ||
+          resource.data.get('auteurRegion', '') == userRegion() ||
+          resource.data.get('regionConcernee', '') == userRegion() ||
+          resource.data.get('region', '') == userRegion()
+        )
+      );
+      allow create: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          request.resource.data.get('par', '') == userUsername() ||
+          request.resource.data.get('auteurId', '') == userUsername()
+        )
+      );
+      allow update, delete: if isAdminFCI();
+    }
+
+    // ==================== COLLECTIONS FCI V2 (ISOLATION COMPLÈTE V1 / V2) ====================
+    match /fci_v2_missions/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_v2_constats_controle/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_v2_constats_encaisses/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_v2_planifications/{docId} {
+      allow read: if canReadDoc(resource.data);
+      allow create: if canManageDoc(request.resource.data);
+      allow update: if canManageDoc(resource.data) && canManageDoc(request.resource.data);
+      allow delete: if canManageDoc(resource.data);
+    }
+
+    match /fci_v2_campagnes/{docId} {
+      allow read, create, update: if isAdminFCI() || (isActiveCollaborator() && isSiegeFCI());
+      allow delete: if isAdminFCI();
+    }
+
+    match /fci_v2_notifications/{docId} {
+      allow read: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() ||
+          resource.data.get('destinataire', '') == userUsername() ||
+          resource.data.get('region', '') == userRegion()
+        )
+      );
+      allow create, update: if isAdminFCI() || isActiveCollaborator();
+      allow delete: if isAdminFCI();
+    }
+
+    match /fci_v2_user_hidden/{uid} {
+      allow read, write: if isAdminFCI() || (isActiveCollaborator() && request.auth.uid == uid);
+    }
+
+    match /fci_v2_backups/{backupId} {
+      allow read, write: if isAdminFCI();
+    }
+
+    match /fci_v2_audit_logs/{logId} {
+      allow read, write: if isAdminFCI();
+    }
+
+    match /fci_v2_actions_historique/{entryId} {
+      allow read: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          isSiegeFCI() ||
+          resource.data.get('par', '') == userUsername() ||
+          resource.data.get('auteurId', '') == userUsername() ||
+          resource.data.get('utilisateur', '') == userUsername() ||
+          resource.data.get('regionPar', '') == userRegion() ||
+          resource.data.get('auteurRegion', '') == userRegion() ||
+          resource.data.get('regionConcernee', '') == userRegion() ||
+          resource.data.get('region', '') == userRegion()
+        )
+      );
+      allow create: if isAdminFCI() || (
+        isActiveCollaborator() && (
+          request.resource.data.get('par', '') == userUsername() ||
+          request.resource.data.get('auteurId', '') == userUsername() ||
+          request.resource.data.get('utilisateur', '') == userUsername()
+        )
+      );
+      allow update, delete: if isAdminFCI();
+    }
+
+    // Configuration Agent Contrôleur IA (AC) FCI V2 — Admin : lecture/écriture, Collaborateurs : lecture runtime
+    match /fci_v2_ia_config/{docId} {
+      allow read: if isAdminFCI() || (isActiveCollaborator() && docId == 'runtime');
+      allow write: if isAdminFCI();
+    }
+
+    // Fermeture par défaut
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,3074 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light only">
+    <meta name="supported-color-schemes" content="light">
+    <title>FCI v2.0 — Fiche de Contrôle Terrain (FC) avec Agent Contrôleur IA (AC)</title>
+    <!-- Protection de session FCI -->
+    <script src="fci-auth.js?v=20261215-v2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Agent Contrôleur IA (AC) — FCI V2 -->
+    <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
+    <script src="agent-controleur-ia.js?v=20261215-v2"></script>
+    <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
+
+    <style>
+        html, :root, body {
+            color-scheme: light only !important;
+            forced-color-adjust: none !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        *, *::before, *::after {
+            forced-color-adjust: none !important;
+        }
+        :root {
+            --primary: #003366;
+            --primary-dark: #002244;
+            --accent: #EAAA00;
+            --bg-light: #F4F6F9;
+            --card-bg: #FFFFFF;
+            --text-dark: #1E293B;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --success: #10B981;
+            --warning: #F59E0B;
+            --danger: #EF4444;
+            --info: #3B82F6;
+            --sidebar-width: 260px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { display: flex; background-color: var(--bg-light); color: var(--text-dark); min-height: 100vh; }
+
+        .sidebar { width: var(--sidebar-width); background-color: var(--primary); color: white; display: flex; flex-direction: column; justify-content: space-between; position: fixed; height: 100vh; z-index: 100; overflow-y: auto; }
+        .sidebar-header { padding: 20px 15px; background-color: var(--primary-dark); text-align: center; border-bottom: 2px solid var(--accent); }
+        .sidebar-header h2 { font-size: 0.85rem; line-height: 1.4; font-weight: 800; color: #FFFFFF; text-transform: uppercase; }
+        .sidebar-nav { list-style: none; padding: 15px 0; flex-grow: 1; }
+        .sidebar-nav li a { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; color: rgba(255, 255, 255, 0.85); text-decoration: none; font-size: 0.88rem; border-left: 4px solid transparent; transition: 0.2s; }
+        .sidebar-nav li.active a { background-color: rgba(234, 170, 0, 0.15); color: var(--accent); border-left-color: var(--accent); font-weight: 700; }
+        .badge-status { font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+        .badge-active { background-color: var(--accent); color: var(--primary-dark); }
+        .sidebar-footer { padding: 15px; font-size: 0.75rem; text-align: center; color: rgba(255, 255, 255, 0.6); border-top: 1px solid rgba(255, 255, 255, 0.1); background-color: rgba(0,0,0,0.2); }
+
+        .main-content { margin-left: var(--sidebar-width); flex-grow: 1; padding: 25px 35px; width: calc(100% - var(--sidebar-width)); }
+
+        .header-bar { display: flex; justify-content: space-between; align-items: center; background-color: var(--card-bg); padding: 18px 25px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); margin-bottom: 18px; border: 1px solid var(--border-color); flex-wrap: wrap; gap: 12px; }
+        .header-title h1 { font-size: 1.4rem; color: var(--primary); font-weight: 800; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .header-title p { font-size: 0.85rem; color: var(--text-muted); margin-top: 3px; }
+
+        .saisie-line-card {
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            padding: 14px 18px;
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--primary);
+            margin-bottom: 14px;
+        }
+        .section-line-label {
+            font-size: 0.74rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--primary);
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .single-row-7 {
+            display: grid;
+            grid-template-columns: 1.05fr 1.45fr 0.95fr 0.95fr 0.95fr 1.15fr 0.95fr;
+            gap: 10px;
+            align-items: end;
+        }
+
+        .modif-line-card {
+            background-color: #FFFBEB;
+            border-radius: 8px;
+            padding: 14px 18px;
+            border: 1px solid #FDE68A;
+            border-left: 4px solid var(--accent);
+            margin-bottom: 20px;
+        }
+        .single-row-modif {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1.45fr 1.45fr auto;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .meta-item { display: flex; flex-direction: column; min-width: 0; }
+        .meta-item span.label, .meta-item label { font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .input-date-ctrl { width: 100%; padding: 7px 9px; border: 1px solid #CBD5E1; border-radius: 5px; font-size: 0.82rem; color: var(--primary); font-weight: 700; outline: none; background-color: #FFF; transition: border-color 0.2s, background-color 0.2s; }
+        .input-date-ctrl:disabled { background-color: #F1F5F9; color: #475569; cursor: not-allowed; }
+        .input-date-ctrl.filter-active { border: 2px solid var(--accent); background-color: #FFFDF5; }
+
+        .btn { padding: 8px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; cursor: pointer; border: none; display: inline-flex; align-items: center; gap: 6px; transition: 0.2s; text-decoration: none; white-space: nowrap; }
+        .btn-sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 5px; gap: 5px; }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-accent { background-color: var(--accent); color: var(--primary-dark); }
+        .btn-outline { background-color: white; border: 1px solid var(--border-color); color: var(--text-dark); }
+        .btn-danger { background-color: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+        .btn-danger:hover { background-color: #FECACA; }
+        .btn-warning { background-color: #FFEDD5; color: #C2410C; border: 1px solid #FB923C; }
+        .btn-warning:hover { background-color: #FED7AA; }
+        .btn-suivi { background-color: #DBEAFE; color: #1E40AF; border: 1px solid #93C5FD; }
+        .btn-suivi:hover { background-color: #BFDBFE; }
+        .btn-refresh { background-color: #E0F2FE; color: #0369A1; border: 1px solid #7DD3FC; }
+        .btn-refresh:hover { background-color: #BAE6FD; }
+
+        .pc-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background-color: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-left: 4px solid var(--primary);
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+        }
+        .pc-top-info {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .pc-index-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background-color: var(--primary);
+            color: #FFFFFF;
+            padding: 3px 9px;
+            border-radius: 5px;
+            font-size: 0.74rem;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+        }
+        .pc-action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+        .pc-feedback-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 0.73rem;
+            font-weight: 800;
+        }
+        .pc-feedback-archive {
+            background-color: #DCFCE7;
+            color: #166534;
+            border: 1px solid #86EFAC;
+        }
+        .pc-feedback-modifier {
+            background-color: #FFEDD5;
+            color: #9A3412;
+            border: 1px solid #FDBA74;
+        }
+        .pc-feedback-suivi {
+            background-color: #DBEAFE;
+            color: #1E40AF;
+            border: 1px solid #93C5FD;
+        }
+
+        .date-bdd-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: #EFF6FF;
+            color: var(--primary);
+            border: 1px solid #93C5FD;
+            padding: 4px 11px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+        .date-modified-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background-color: #DBEAFE;
+            color: #1E40AF;
+            border: 1px solid #60A5FA;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 0.73rem;
+            font-weight: 800;
+        }
+
+        .imported-meta-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            background-color: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            padding: 7px 12px;
+            margin-bottom: 10px;
+            font-size: 0.78rem;
+        }
+        .imported-chip {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: 700;
+            color: var(--text-dark);
+        }
+        .imported-chip strong { color: var(--primary); }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 25px; }
+        .kpi-card { background: var(--card-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); display: flex; align-items: center; gap: 12px; }
+        .kpi-card h3 { font-size: 1.3rem; font-weight: 800; color: var(--primary); }
+
+        .process-group { background-color: var(--card-bg); border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 25px; overflow: hidden; }
+        .process-header { background-color: #EEF2F6; padding: 12px 20px; border-bottom: 2px solid var(--primary); display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: var(--primary); }
+        .control-item { padding: 18px 20px; border-bottom: 1px solid var(--border-color); }
+
+        .eval-section { display: grid; grid-template-columns: 330px 1fr; gap: 18px; background-color: #FAFAFA; padding: 14px; border-radius: 6px; border: 1px solid #E2E8F0; }
+        .metrics-block { display: flex; flex-direction: column; gap: 8px; background: white; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); }
+        .input-inline { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        .input-inline label { font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+        .input-inline input[type="number"] {
+            width: 82px;
+            padding: 5px 8px;
+            border: 1px solid #CBD5E1;
+            border-radius: 4px;
+            text-align: left !important;
+            font-weight: 700;
+        }
+        .input-inline select, .input-inline input[type="date"] {
+            width: 138px;
+            padding: 5px 8px;
+            border: 1px solid #CBD5E1;
+            border-radius: 4px;
+            text-align: left !important;
+            font-weight: 700;
+            font-size: 0.8rem;
+            color: var(--primary);
+        }
+        .rate-box { margin-top: 4px; padding: 8px; background-color: #F1F5F9; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: var(--primary); }
+
+        .fields-block { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .field-group { display: flex; flex-direction: column; }
+        .field-group label { font-size: 0.78rem; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
+        .field-group textarea { width: 100%; min-height: 75px; padding: 8px; border: 1px solid #CBD5E1; border-radius: 5px; font-size: 0.85rem; }
+
+        .summary-card { background: var(--primary-dark); color: #FFFFFF; border-radius: 8px; padding: 25px; display: flex; flex-direction: column; gap: 18px; margin-top: 25px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1); }
+        .summary-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 15px; }
+        .summary-info { display: flex; align-items: center; gap: 15px; }
+        .summary-info h3 { font-size: 1.25rem; font-weight: 800; color: #FFFFFF; }
+        .summary-info h3 span { color: var(--accent); font-size: 1.45rem; }
+
+        .badge-avis-global { font-size: 1.05rem; font-weight: 800; padding: 8px 18px; border-radius: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .avis-non-satisfaisante { background-color: var(--danger); color: #FFF; }
+        .avis-satisfaisante { background-color: var(--warning); color: #FFF; }
+        .avis-bonne { background-color: var(--info); color: #FFF; }
+        .avis-tres-bonne { background-color: var(--success); color: #FFF; }
+
+        .center-description { background: rgba(255, 255, 255, 0.08); padding: 15px 18px; border-radius: 6px; border-left: 4px solid var(--accent); font-size: 0.9rem; line-height: 1.5; color: #F1F5F9; }
+
+        .empty-state { text-align: center; padding: 50px 20px; background: white; border-radius: 8px; border: 1px solid var(--border-color); }
+
+        .ctrl-missions-card {
+            background: #FFFFFF;
+            border-radius: 8px;
+            padding: 14px 18px;
+            border: 1px solid #93C5FD;
+            border-left: 4px solid #0284C7;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 5px rgba(2, 132, 199, 0.06);
+        }
+        .ctrl-missions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .ctrl-mission-tile {
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            padding: 10px 12px;
+            background: #F8FAFC;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+        .ctrl-mission-tile.active-tile {
+            border-color: var(--primary);
+            border-width: 2px;
+            background: #EFF6FF;
+        }
+        .ctrl-proc-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 16px;
+            padding: 10px 14px;
+            background: #FFFFFF;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+        .ctrl-proc-tab {
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #CBD5E1;
+            background: #F8FAFC;
+            color: var(--primary);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .ctrl-proc-tab.active {
+            background: var(--primary);
+            color: #FFFFFF;
+            border-color: var(--primary);
+        }
+
+        @media (max-width: 1280px) {
+            .single-row-7 { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+            .single-row-modif { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+        }
+
+        .ac-fc-pc-bar {
+            background: #F8FAFC;
+            border: 1.5px solid #BFDBFE;
+            border-left: 4px solid #003366;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+        .ac-fc-pc-context {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+            margin-top: 8px;
+            font-size: 0.75rem;
+        }
+        .ac-fc-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            color: #1E293B;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+        .ac-fc-chip-main {
+            background: #003366;
+            color: #FFFFFF;
+            border-color: #003366;
+            font-weight: 800;
+        }
+        .ac-fc-chip-lock {
+            background: #FEF3C7;
+            color: #92400E;
+            border-color: #FCD34D;
+            font-weight: 700;
+        }
+        .btn-ac-pc {
+            background: linear-gradient(135deg, #003366, #1D4ED8);
+            color: #FFFFFF;
+            border: 1px solid #002244;
+        }
+        .btn-ac-pc:hover { filter: brightness(1.08); }
+
+        @media print {
+            .sidebar, .action-buttons, .pc-action-buttons, .modif-line-card, .ctrl-missions-card, .ctrl-proc-tabs, .ac-panel { display: none !important; }
+            .main-content { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div>
+            <div class="sidebar-header">
+                <h2>DIRECTION CONTRÔLE GÉNÉRALE<br>DIVISION CONTRÔLE PERMANENT<br>BARID AL-MAGHRIB</h2>
+            </div>
+            <ul class="sidebar-nav">
+                <li><a href="index.html"><span>1. Référentiel</span><span class="badge-status badge-active">Actif</span></a></li>
+                <li><a href="Planification.html"><span>2. Planification</span><span class="badge-status badge-active">Actif</span></a></li>
+                <li class="active"><a href="FicheControle.html"><span>3. Fiche de Contrôle (FC)</span><span class="badge-status badge-active">Actif</span></a></li>
+                <li><a href="FicheEncaisses.html"><span>4. Vérification Encaisses</span><span class="badge-status badge-active">Disponible</span></a></li>
+                <li><a href="BDD.html"><span>5. Base de Données (BDD)</span><span class="badge-status badge-active">Disponible</span></a></li>
+                <li><a href="TDB.html"><span>6. Tableau de Bord (TDB)</span><span class="badge-status badge-active">Disponible</span></a></li>
+                <li><a href="GuideUtilisation.html"><span>7. Guide d'utilisation</span><span class="badge-status badge-active">Disponible</span></a></li>
+            </ul>
+        </div>
+        <div class="sidebar-footer">
+            Fiche de contrôle intelligente (FCI)<br><strong style="color:#EAAA00;">V2 — Agent Contrôleur IA (AC)</strong><br>v2.0 © 2026 - 2027
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="header-bar">
+            <div class="header-title">
+                <h1>Fiche de Contrôle Terrain (FC) <span style="font-size:0.72rem;background:#FEF3C7;color:#92400E;border:1px solid #F59E0B;padding:3px 9px;border-radius:999px;font-weight:800;">V2 · Agent Contrôleur IA (AC)</span></h1>
+                <p>Saisie, évaluation multi-PC (POP · ECH · OK · KO · TC), copilote IA de A à Z, consultation et suivi des constats d'audit</p>
+            </div>
+            <div class="action-buttons" style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="button" class="btn btn-refresh" id="btnActualiserFC" onclick="window.location.reload()" title="Actualiser la page"><i class="fa-solid fa-arrows-rotate"></i> Actualiser</button>
+                <button type="button" class="btn btn-primary" id="btnModeDemoFC" onclick="chargerModeDemoFC()" title="Pré-remplir automatiquement une fiche de démonstration réaliste (sans écriture en BDD)"><i class="fa-solid fa-play"></i> Mode démo</button>
+                <button type="button" class="btn btn-danger" id="btnViderGlobalFC" onclick="viderEspaceFCAction('FC', 'Fiche de Contrôle (FC)', 'GLOBAL')" title="Vider les données FC (Admin : tous comptes / Autres : mon compte)"><i class="fa-solid fa-trash-can"></i> Vider</button>
+                <button type="button" class="btn btn-accent" onclick="exporterExcel()"><i class="fa-solid fa-file-excel"></i> Export Excel</button>
+                <button type="button" class="btn btn-outline" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimer / PDF</button>
+            </div>
+        </div>
+        <div id="fcDemoBanner" style="display:none; background:#EFF6FF; border:1.5px solid #2563EB; border-left:5px solid #003366; color:#003366; padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:0.84rem; font-weight:600; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;"></div>
+
+        <div id="controleur-missions-diffusees-container"></div>
+
+        <div id="saisie-bar-container"></div>
+
+        <div class="modif-line-card">
+            <div class="section-line-label" style="color:#92400E;">
+                <i class="fa-solid fa-database"></i> Espace Modification / Suivi &amp; Suppression (Source BDD)
+                <span id="bddCountInfo" style="background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; padding:2px 8px; border-radius:10px; font-size:0.72rem; text-transform:none;"></span>
+                <span id="searchStatus" style="margin-left:auto; color:var(--primary); font-weight:700; text-transform:none;"></span>
+                <button type="button" class="btn btn-danger btn-sm" id="btnViderModifFC" onclick="viderEspaceFCAction('FC', 'Espace Modification / Suivi FC (BDD)', 'MODIF')" title="Vider l'espace Modification / Suivi FC">
+                    <i class="fa-solid fa-trash-can"></i> Vider
+                </button>
+            </div>
+            <div class="single-row-modif">
+                <div class="meta-item">
+                    <label for="filterBddDate">Date de contrôle (jj/mm/aaaa)</label>
+                    <select id="filterBddDate" class="input-date-ctrl" onchange="onFilterBDDChange('DATE')">
+                        <option value="">-- Toutes les dates --</option>
+                    </select>
+                </div>
+                <div class="meta-item">
+                    <label for="filterBddRegion">Région</label>
+                    <select id="filterBddRegion" class="input-date-ctrl" onchange="onFilterBDDChange('REGION')">
+                        <option value="">-- Toutes les régions --</option>
+                    </select>
+                </div>
+                <div class="meta-item">
+                    <label for="filterBddSite">Site contrôlé</label>
+                    <select id="filterBddSite" class="input-date-ctrl" onchange="onFilterBDDChange('SITE')">
+                        <option value="">-- Tous les sites --</option>
+                    </select>
+                </div>
+                <div class="meta-item">
+                    <label for="filterBddProcessus">Processus contrôlé</label>
+                    <select id="filterBddProcessus" class="input-date-ctrl" onchange="onFilterBDDChange('PROCESSUS')">
+                        <option value="">-- Tous les processus --</option>
+                    </select>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="btn btn-outline" onclick="reinitialiserFiltresBDD()" title="Réinitialiser les 4 listes déroulantes"><i class="fa-solid fa-filter-circle-xmark"></i></button>
+                    <button type="button" class="btn btn-primary" onclick="trouverFicheControleBDD()"><i class="fa-solid fa-search"></i> Charger depuis BDD</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- COPILOTE UNIVERSEL AGENT CONTRÔLEUR IA (AC) — ADAPTÉ MULTI-PC FICHE DE CONTRÔLE (FCI V2) -->
+        <section class="ac-panel" id="ac-copilot-panel" aria-label="Agent Contrôleur IA (AC) — Copilote Multi-PC Fiche de Contrôle">
+            <div class="ac-panel-header">
+                <div class="ac-panel-brand">
+                    <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="Avatar officiel Agent Contrôleur IA (AC) — Barid Al-Maghrib" class="ac-avatar">
+                    <div>
+                        <div class="ac-panel-title">Agent Contrôleur IA (AC) — Copilote Multi-PC de A à Z (FCI V2)</div>
+                        <div class="ac-panel-subtitle">Gestion multi-PC (POP · ECH · OK · KO · TC · Constat · Recommandation) · Dictée FR / Darija &amp; import audio · Avis du Chef de Centre toujours facultatif et saisi uniquement par le Chef de Centre.</div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="ac-engine-pill" id="ac-engine-badge">Moteur Expert Barid (100 % Intégré)</span>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-toggle-body" style="padding:5px 10px;font-size:0.76rem;">Réduire ▲</button>
+                </div>
+            </div>
+
+            <div class="ac-panel-body" id="ac-copilot-body">
+                <!-- Sélecteur de Point de Contrôle (Particularité Multi-PC de la FC) -->
+                <div class="ac-fc-pc-bar">
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label for="ac-fc-pc-select" style="font-size:0.78rem;font-weight:800;color:#003366;white-space:nowrap;">
+                            <i class="fa-solid fa-list-check"></i> Point de Contrôle (PC) ciblé par AC :
+                        </label>
+                        <select id="ac-fc-pc-select" class="ac-input" style="flex:1;min-width:260px;padding:6px 10px;font-size:0.81rem;font-weight:700;border-color:#003366;"></select>
+                    </div>
+                    <div id="ac-fc-pc-context" class="ac-fc-pc-context"></div>
+                </div>
+
+                <!-- Paramètres de rédaction : Niveau & Style + Exemples Multi-Processus -->
+                <div class="ac-form-grid" style="margin-bottom:10px;grid-template-columns:repeat(3,minmax(0,1fr));">
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-writing-level">Niveau rédactionnel souhaité</label>
+                        <select id="ac-writing-level" class="ac-input" style="padding:6px 9px;font-size:0.81rem;">
+                            <option value="SYNTHETIQUE">Niveau 1 — Synthétique / Flash (Faible)</option>
+                            <option value="STANDARD" selected>Niveau 2 — Standard / Opérationnel (Moyen)</option>
+                            <option value="APPROFONDI">Niveau 3 — Approfondi / Expert Direction (Fort)</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-writing-style">Style &amp; Format (Constat · Recommandation)</label>
+                        <select id="ac-writing-style" class="ac-input" style="padding:6px 9px;font-size:0.81rem;">
+                            <option value="AUTO" selected>Automatique (Varie entre les 6 styles &amp; formats)</option>
+                            <option value="FACTUEL">Style 1 — Direct &amp; Factuel (Terrain concis)</option>
+                            <option value="INSTITUTIONNEL">Style 2 — Institutionnel Fluide (Note officielle)</option>
+                            <option value="ANALYTIQUE">Style 3 — Analytique Structuré (Direction)</option>
+                            <option value="CHRONOLOGIQUE">Style 4 — Narratif &amp; Enquête (Séquentiel)</option>
+                            <option value="STRUCTURE_POINTS">Style 5 — Points Clés &amp; Puces (Exécutif)</option>
+                            <option value="AUDIT_FRAP">Style 6 — Normé Audit / Conformité (FRAP)</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-demo-select">Exemples multi-processus FC (avec POP/ECH/OK/KO)</label>
+                        <div style="display:flex;gap:5px;">
+                            <select id="ac-demo-select" class="ac-input" style="padding:6px 8px;font-size:0.79rem;flex:1;"></select>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-demo-brouillon" style="padding:5px 9px;font-size:0.75rem;white-space:nowrap;">Charger</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ac-brouillon-wrap">
+                    <div class="ac-brouillon-label">
+                        <span>Brouillon rapide en tirets pour le PC ciblé (ex. « POP 120, ECH 30, OK 24, KO 6 — retards de remise... ») · Clavier, dictée FR/Darija ou import audio</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                            <span style="font-size:0.73rem;color:#92400E;font-weight:700;">Avis Chef de Centre : facultatif, jamais modifié par l'IA</span>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-clear-brouillon" style="padding:4px 10px;font-size:0.75rem;">Effacer</button>
+                        </div>
+                    </div>
+                    <textarea id="ac-brouillon-input" class="ac-textarea" rows="3" placeholder="Saisissez vos tirets et chiffres (POP, ECH, OK, KO), dictez au micro (FR ou Darija) ou importez une note vocale WhatsApp / téléphone..."></textarea>
+                    <div id="ac-mic-status" class="ac-hint" style="margin-top:4px;min-height:16px;"></div>
+                    <div id="ac-mic-meter-wrap" style="display:none;margin-top:4px;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem;color:#082567;font-weight:700;">
+                        <span id="ac-mic-device-label">🎙 Micro actif</span>
+                        <select id="ac-mic-device-select" class="ac-input" style="display:none;width:auto;max-width:210px;padding:2px 6px;font-size:0.72rem;" title="Choisir le micro"></select>
+                        <div style="flex:1;min-width:110px;max-width:220px;height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden;border:1px solid #CBD5E1;">
+                            <div id="ac-mic-meter-fill" style="width:4%;height:100%;background:linear-gradient(90deg,#16A34A,#22C55E);transition:width 0.12s linear;"></div>
+                        </div>
+                        <span id="ac-mic-level-txt" style="font-size:0.72rem;color:#475569;">En écoute...</span>
+                    </div>
+
+                    <div class="ac-actions-bar">
+                        <button type="button" class="ac-btn ac-btn-primary" id="ac-btn-generate-all">
+                            ⚡ Générer le PC de A à Z
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-gold" id="ac-btn-reformuler-toggle" title="Reformuler Constat, Recommandation, PC ou tous les PC jusqu'à votre satisfaction">
+                            🔄 Reformuler ▾
+                        </button>
+                        <div style="display:inline-flex;align-items:stretch;gap:4px;flex-wrap:wrap;">
+                            <select id="ac-mic-lang" class="ac-input" aria-label="Langue et mode de dictée vocale" style="width:auto;max-width:235px;padding:6px 8px;font-size:0.77rem;font-weight:700;border-color:#082567;background:#FFFDF2;">
+                                <option value="GEMINI_MIC" selected>Audio IA Darija + FR (Recommandé)</option>
+                                <option value="fr-FR">FR (Dictée directe navigateur)</option>
+                                <option value="ar-MA">Darija / Arabe (ar-MA navigateur)</option>
+                            </select>
+                            <button type="button" class="ac-btn ac-btn-mic" id="ac-btn-mic" title="Dicter vos constats au microphone">
+                                🎤 Dictée vocale
+                            </button>
+                        </div>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-import-audio" title="Importer une note vocale WhatsApp / téléphone (.ogg, .m4a, .mp3, .wav)">
+                            📎 Importer un audio vocal
+                        </button>
+                        <input type="file" id="ac-audio-file-input" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm,.aac,.amr" style="display:none;" />
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-improve-manual" title="Reformule et enrichit votre Constat et Recommandation saisis manuellement (sans toucher l'Avis Chef de Centre)">
+                            ✨ Améliorer ma saisie manuelle
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-risk" title="Qualifier le niveau de criticité du risque à partir de POP/ECH/OK/KO/TC et du constat">
+                            🎯 Qualifier risque
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-reco" title="Proposer une Recommandation SMART adaptée au processus et au TC">
+                            💡 Recommandation SMART
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-quality" title="Auditer la cohérence POP/ECH/OK/KO/TC et la qualité rédactionnelle avant Archivage">
+                            ✅ Contrôle qualité IA
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-duplicates" title="Scanner toute la BDD multi-années pour détecter doublons et récurrences">
+                            🔍 Doublons &amp; Récurrences
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-suivi" title="Analyser l'avis du Chef de Centre (en lecture seule) et le TC pour proposer statut et note de suivi 2ᵉ contrôle">
+                            🔁 Aide suivi (2ᵉ contrôle)
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-coach-toggle" title="Poser une question métier à Agent Contrôleur IA">
+                            🎓 Coach Q&amp;R
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-gold" id="ac-btn-dossier" title="Ouvrir le Centre de rapports et présentation (Word-PDF-PPT) avec validation humaine obligatoire">
+                            📄 Centre de rapports et présentation (Word-PDF-PPT)
+                        </button>
+                    </div>
+
+                    <!-- BARRE DES CONSIGNES VALIDÉES MÉMORISÉES PAR AC -->
+                    <div id="ac-active-proposals-bar" class="ac-active-proposals-bar" style="display:none;"></div>
+
+                    <!-- MENU « REFORMULER » ADAPTÉ FC -->
+                    <div id="ac-reformuler-panel" class="ac-reformuler-box" style="display:none;background:#EFF6FF;">
+                        <div class="ac-reformuler-head">
+                            <strong style="font-size:0.82rem;color:#1B365D;">🔄 Choisissez une action de reformulation (Avis Chef de Centre toujours préservé) :</strong>
+                            <span id="ac-reformuler-iter" style="font-size:0.75rem;font-weight:700;color:#1D4ED8;">Prêt à reformuler</span>
+                        </div>
+                        <div class="ac-reformuler-targets" style="margin-bottom:0;">
+                            <button type="button" class="ac-btn ac-btn-primary ac-ref-target-btn" data-ref-cible="CONSTAT">🔄 Constat</button>
+                            <button type="button" class="ac-btn ac-btn-primary ac-ref-target-btn" data-ref-cible="RECOMMANDATION">🔄 Recommandation</button>
+                            <button type="button" class="ac-btn ac-btn-gold ac-ref-target-btn" data-ref-cible="TOUT">⚡ Reformuler le PC</button>
+                            <button type="button" class="ac-btn ac-btn-gold ac-ref-target-btn" data-ref-cible="TOUS_PC">📋 Tous les PC</button>
+                            <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-open-chat" style="border-width:2px;font-weight:800;">
+                                💬 Proposer votre amélioration
+                            </button>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-undo-reformuler" disabled title="Revenir à la version précédente">
+                                ↩ Version précédente
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ESPACE DE DIALOGUE INTERACTIF UTILISATEUR ↔ AGENT CONTRÔLEUR IA -->
+                    <div id="ac-chat-workspace" class="ac-chat-workspace" style="display:none;">
+                        <div class="ac-chat-header">
+                            <div class="ac-chat-header-id">
+                                <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="AC" class="ac-chat-header-avatar">
+                                <div>
+                                    <div style="font-size:0.84rem;font-weight:800;">Dialogue direct avec Agent Contrôleur IA (AC) — Fiche de Contrôle</div>
+                                    <div style="font-size:0.71rem;opacity:0.86;">Proposez vos améliorations en langage naturel puis cliquez sur « Valider » — AC ajuste le PC ciblé en temps réel</div>
+                                </div>
+                            </div>
+                            <div class="ac-chat-header-controls">
+                                <select id="ac-chat-cible" class="ac-select" style="font-size:0.74rem;padding:4px 8px;background:#FFFFFF;color:#0F172A;min-width:145px;">
+                                    <option value="AUTO" selected>Cible : Auto (détectée)</option>
+                                    <option value="TOUT">Cible : Constat + Reco</option>
+                                    <option value="CONSTAT">Cible : Constat uniquement</option>
+                                    <option value="RECOMMANDATION">Cible : Recommandation</option>
+                                </select>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-toggle-chips" style="padding:4px 9px;font-size:0.73rem;">💡 20 idées rapides ▼</button>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-clear" style="padding:4px 9px;font-size:0.73rem;">Réinitialiser</button>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-close" style="padding:4px 9px;font-size:0.73rem;">✕</button>
+                            </div>
+                        </div>
+
+                        <div id="ac-chat-llm-banner" style="padding:7px 13px;font-size:0.75rem;border-bottom:1px solid #CBD5E1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+
+                        <div id="ac-chat-messages" class="ac-chat-messages"></div>
+
+                        <div class="ac-chat-composer">
+                            <div class="ac-directives-grid" id="ac-directives-chips" style="display:none;margin-top:0;margin-bottom:8px;"></div>
+                            <div class="ac-chat-input-row">
+                                <textarea id="ac-chat-input" class="ac-textarea" rows="2" style="font-size:0.83rem;" placeholder="Écrivez votre proposition d'amélioration à AC (ex : « Intègre un délai de 48h dans la recommandation et adopte le style FRAP »)..."></textarea>
+                                <button type="button" class="ac-btn ac-btn-primary" id="ac-chat-validate" style="padding:10px 18px;font-size:0.85rem;white-space:nowrap;">
+                                    ✓ Valider
+                                </button>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px;">
+                                <span style="font-size:0.72rem;color:#64748B;">Astuce : <strong>Entrée</strong> pour valider (Maj+Entrée pour nouvelle ligne). L'Avis du Chef de Centre n'est jamais modifié.</span>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-undo-inline" disabled style="padding:3px 9px;font-size:0.73rem;">↩ Annuler la dernière modif</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Zone Coach Métier Q&R (pliable) -->
+                <div class="ac-coach-box" id="ac-coach-panel" style="display:none;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <input type="text" id="ac-coach-input" class="ac-input" style="flex:1;min-width:220px;" placeholder="Posez une question métier (POP/ECH/TC, grille criticité, doublons multi-années, modèles Word/PDF/PPT)...">
+                        <button type="button" class="ac-btn ac-btn-primary" id="ac-coach-ask">Demander à AC</button>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Quelle est la grille de qualification des risques ?">Grille de criticité</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Comment fonctionnent les doublons et récurrences multi-années ?">Doublons multi-années</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Quelle est la règle sur l'avis du chef de centre ?">Règle Avis Chef de Centre</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Comment utiliser les modèles de rapports Word PDF PPT ?">Modèles Word / PDF / PPT</button>
+                    </div>
+                    <div id="ac-coach-reply" class="ac-coach-reply" style="display:none;"></div>
+                </div>
+
+                <!-- Zone dynamique de retours AC -->
+                <div class="ac-feedback-zone" id="ac-feedback-zone"></div>
+            </div>
+        </section>
+
+        <div id="content-area"></div>
+    </main>
+
+    <script src="fci-db-manager.js?v=20261215-v2"></script>
+    <script src="agent-controleur-fc-bridge.js?v=20261215-v2"></script>
+    <script>
+        const CENTRES_PAR_REGION = {
+            "SIEGE": [
+                "chef service-001",
+                "chef service-002",
+                "chef service-003",
+                "chef service-004",
+                "chef service-005"
+            ],
+            "MARRAKECH": [
+                "MARRAKECH CTD",
+                "MARRAKECH CM",
+                "MARRAKECH SYBA CD",
+                "AGENCE MESSAGERIE GUELIZ MARRAKECH",
+                "ESSAOUIRA CCC",
+                "SAFI CD",
+                "SAFI CM",
+                "EL KELAA DES SERAGHNAS CCC",
+                "OUARZAZATE CCC",
+                "TINEGIR CLD",
+                "BENGUERIR CLD",
+                "EL YOUSSOUFIA CLD",
+                "SERVICE OPERATION REGIONAL MARRAKECH",
+                "SERVICE SUPPORT REGIONAL MARRAKECH"
+            ],
+            "AGADIR": [
+                "AGADIR CTD",
+                "AGADIR CM",
+                "AGADIR AM",
+                "INEZEGANE CD",
+                "AIT MELLOUL CD",
+                "OULED TAIMA CLD",
+                "TAROUDANT CCC",
+                "TIZNIT CCC",
+                "GUELMIM CCC",
+                "TANTAN CLD",
+                "SERVICE OPERATION REGIONAL AGADIR",
+                "SERVICE SUPPORT REGIONAL AGADIR"
+            ],
+            "CASA": [
+                "PNC",
+                "CNA",
+                "CASA COMPLEXE MOHAMMED 5 CD",
+                "CASA HAY HASSANI CD",
+                "CASA HAY MESSALA CD",
+                "CASA HAY MOHAMMADI CD",
+                "CASA BONDANG CTD",
+                "CASA EL AZZHAR CD",
+                "CASA SIDI MOUMEN CD",
+                "CASA SIDI OUTHMANE CD",
+                "BOUSSKOURA CD",
+                "AIN HARROUDA CLD",
+                "TIT MELLILCLD",
+                "AGENCE MESSAGERIE AVENUE DES FAR",
+                "CPX",
+                "CASA SOUKRATE AM",
+                "AIN SEBAA PLAGE AM",
+                "MOHAMMADIA CCC",
+                "MOHAMMADIA AM",
+                "BEN SLIMANE CLD",
+                "BOUZNIKA CLD",
+                "DAR BOUAZZA CLD",
+                "AGENCE COURRIER CASA BONDANG",
+                "CASA BONDANG CM",
+                "SERVICE OPERATION REGIONAL CASA",
+                "SERVICE SUPPORT REGIONAL CASA"
+            ],
+            "SETTAT": [
+                "BENI MELLAL CCC",
+                "BERRECHID CCC",
+                "LHOURIBGA CCC",
+                "SETTAT CCC",
+                "SETTAT CD",
+                "EL JADIDA CM",
+                "EL JADIDA CD",
+                "DEROUA OULED ZIANE CLD",
+                "OUED ZEM CLD",
+                "FKIH BEN SALEH CLD",
+                "SOUK SEBT OULED NEMA CLD",
+                "KASBAT TADLA CLD",
+                "SERVICE OPERATION REGIONAL SETTAT",
+                "SERVICE SUPPORT REGIONAL SETTAT"
+            ],
+            "RABAT": [
+                "RABAT CM",
+                "RABAT CTD",
+                "RABAT IRRFANE",
+                "TEMARA CD",
+                "TEMARA AM",
+                "KENITRA CD",
+                "KENITRA AM",
+                "KENITRA CM",
+                "SALE AM",
+                "SALE CD",
+                "SALE EL JADIDA CD",
+                "SALE EL JADIDA CM",
+                "SOUK LARBAA DU GHARB CLD",
+                "SIDI SLIMANE CLD",
+                "OUAZZANE CLD",
+                "SIDI KACEM CD",
+                "TIFFELT CLD",
+                "KHEMISSAT CD",
+                "SERVICE OPERATION REGIONAL RABAT",
+                "SERVICE SUPPORT REGIONAL RABAT"
+            ],
+            "TANGER": [
+                "TANGER AM",
+                "TANGER CM",
+                "TANGER CD",
+                "TETOUAN CD",
+                "TETOUAN AM",
+                "TETOUAN CCC",
+                "KSAR LAKBIR CD",
+                "ARACHE CCC",
+                "SERVICE OPERATION REGIONAL TANGER",
+                "SERVICE SUPPORT REGIONAL TANGER"
+            ],
+            "LAAYOUNE": [
+                "DAKHLA AM",
+                "DAKHLA CLD",
+                "ESSEMARA CLD",
+                "LAAYOUNE CCC",
+                "LAAYOUNE AM",
+                "LAAYOUNE AM PORT (En cours de création)",
+                "BOUJDOUR AM (En cours de création)",
+                "GUERGURATE AM (En cours de création)",
+                "SERVICE OPERATION REGIONAL LAAYOUNE",
+                "SERVICE SUPPORT REGIONAL LAAYOUNE"
+            ],
+            "FES": [
+                "FES AM",
+                "FES CM",
+                "FES CTD",
+                "EL HOUCEIMA CLD",
+                "SEFFROU CLD",
+                "TAZA CLD",
+                "TAZA CM",
+                "GUERCIF CLD",
+                "SERVICE OPERATION REGIONAL FES",
+                "SERVICE SUPPORT REGIONAL FES"
+            ],
+            "MEKNES": [
+                "MEKNES CD",
+                "MEKNES AM",
+                "MEKNES CM",
+                "AZEROU CLD",
+                "MIDELT CLD",
+                "ERRACHIDIA CD",
+                "SERVICE OPERATION REGIONAL MEKNES",
+                "SERVICE SUPPORT REGIONAL MEKNES"
+            ],
+            "OUEJDA": [
+                "OUEJDA CD",
+                "OUEJDA AM",
+                "OUEJDA CM",
+                "BERKANE CD",
+                "BERKANE AM",
+                "NADOR CD",
+                "NADOR AM",
+                "NADOR CM",
+                "TAOURIRTE CLD",
+                "SERVICE OPERATION REGIONAL OUJEDA",
+                "SERVICE SUPPORT REGIONAL OUJEDA"
+            ]
+        };
+
+        const LISTE_REGIONS = Object.keys(CENTRES_PAR_REGION);
+        let missionData = null;
+
+        function getCurrentAuthUser() {
+            return (window.FCIAuth && typeof window.FCIAuth.getCurrentUser === 'function')
+                ? window.FCIAuth.getCurrentUser()
+                : null;
+        }
+
+        function getUserHomeRegion() {
+            const u = getCurrentAuthUser();
+            if (!u || !u.region || u.region === 'SIEGE') return '';
+            return normaliserRegion(u.region);
+        }
+
+        function lireDBSecurisee() {
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.getDB === 'function') {
+                return FCIDatabase.getDB();
+            }
+            let db = { missions: [], constatsControle: [], constatsEncaisses: [] };
+            try {
+                const raw = localStorage.getItem('fci_v2_database');
+                if (raw) db = JSON.parse(raw);
+            } catch (e) {}
+            if (window.FCIAuth && typeof window.FCIAuth.filterDatabase === 'function') {
+                return window.FCIAuth.filterDatabase(db);
+            }
+            return db;
+        }
+
+        function sauvegarderDBSecurisee(db) {
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.saveDB === 'function') {
+                return FCIDatabase.saveDB(db);
+            }
+            localStorage.setItem('fci_v2_database', JSON.stringify(db));
+            return db;
+        }
+
+        function etiqueterEnregistrement(record) {
+            if (window.FCIAuth && typeof window.FCIAuth.tagRecordWithSpace === 'function') {
+                return window.FCIAuth.tagRecordWithSpace(record);
+            }
+            return record;
+        }
+
+        function upsertMissionFCEnBDD(db, {
+            idMission,
+            idPlanificationSiege = '',
+            planifiePar = '',
+            region,
+            entite,
+            dateFR,
+            dateDebut,
+            dateFin,
+            controleur,
+            controleurId,
+            controleurRegion,
+            typeControle = 'Thématique',
+            constats = [],
+            pointsSelectionnes = []
+        }) {
+            if (!idMission) return;
+            if (!Array.isArray(db.missions)) db.missions = [];
+
+            const constatsMission = (db.constatsControle || []).filter(c => c.idMission === idMission);
+            const sourceList = constatsMission.length > 0 ? constatsMission : constats;
+
+            const tauxMoyen = sourceList.length > 0
+                ? Number((sourceList.reduce((acc, item) => acc + (parseFloat(item.tc) || 0), 0) / sourceList.length).toFixed(2))
+                : 0;
+
+            let statutMission = 'EN_COURS';
+            if (sourceList.length > 0) {
+                if (sourceList.every(item => item.statut === 'CLOTURE')) {
+                    statutMission = 'CLOTURE';
+                } else if (sourceList.some(item => item.statut === 'NON_CLOTURE')) {
+                    statutMission = 'NON_CLOTURE';
+                }
+            }
+
+            const homeReg = controleurRegion || getUserHomeRegion() || region;
+            const traceUser = getUserTracePayload('ARCHIVE');
+            const idxMission = db.missions.findIndex(m => m.idMission === idMission);
+            const missionBase = {
+                ...(idxMission !== -1 ? db.missions[idxMission] : {}),
+                idMission,
+                ...(idPlanificationSiege ? { idPlanificationSiege } : {}),
+                ...(planifiePar ? { planifiePar } : {}),
+                sourceFeuille: 'FC',
+                typeControle,
+                region,
+                entite,
+                site: entite,
+                centre: entite,
+                date: dateFR,
+                dateControle: dateFR,
+                dateDebut: dateDebut || '',
+                dateFin: dateFin || '',
+                controleur,
+                controleurId: controleurId || (idxMission !== -1 ? db.missions[idxMission].controleurId : '') || '',
+                controleurRegion: homeReg,
+                auteurRegion: homeReg,
+                statut: statutMission,
+                tauxMoyen,
+                nbConstats: sourceList.length,
+                pointsSelectionnes: pointsSelectionnes.length > 0
+                    ? pointsSelectionnes
+                    : (idxMission !== -1 ? db.missions[idxMission].pointsSelectionnes || [] : []),
+                ...traceUser
+            };
+
+            const missionPayload = (idxMission !== -1 && db.missions[idxMission].espaceSaisie)
+                ? { ...missionBase, espaceSaisie: db.missions[idxMission].espaceSaisie }
+                : etiqueterEnregistrement(missionBase);
+
+            if (idxMission !== -1) {
+                db.missions[idxMission] = missionPayload;
+            } else {
+                db.missions.push(missionPayload);
+            }
+
+            // Mettre à jour automatiquement le statut de la planification Siège correspondante pour tous les membres du Siège
+            const planId = idPlanificationSiege || missionPayload.idPlanificationSiege || '';
+            if (planId && typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.marquerPlanificationStatut === 'function') {
+                FCIDatabase.marquerPlanificationStatut(planId, 'REALISEE', {
+                    idMissionExecution: idMission,
+                    dateExecution: dateFR,
+                    executePar: controleur,
+                    tauxMoyenExecution: tauxMoyen
+                });
+            }
+        }
+
+        function normaliserRegion(val) {
+            let reg = String(val || '').toUpperCase().trim();
+            if (reg === 'OUJDA' || reg === 'OUJEDA') reg = 'OUEJDA';
+            if (reg === 'LAYOUNE') reg = 'LAAYOUNE';
+            if (reg === 'SIÈGE' || reg === 'SIÉGE') reg = 'SIEGE';
+            return reg;
+        }
+
+        function getConstatDateFR(c, mapMissions = {}) {
+            if (!c) return '';
+            const m = mapMissions[c.idMission] || {};
+            return formatDateToFR(c.date || c.dateControle || c.date_controle || m.date || m.dateControle || '');
+        }
+
+        function getConstatRegion(c, mapMissions = {}) {
+            if (!c) return '';
+            const m = mapMissions[c.idMission] || {};
+            return normaliserRegion(c.region || m.region || '');
+        }
+
+        function getConstatSite(c, mapMissions = {}) {
+            if (!c) return '';
+            const m = mapMissions[c.idMission] || {};
+            return String(c.entite || c.site || c.centre || m.entite || '').trim();
+        }
+
+        function getConstatProcessus(c) {
+            if (!c) return '';
+            return String(c.processus || c.Processus || '').trim();
+        }
+
+        function getItemVal(item, keys) {
+            for (let k of keys) {
+                if (item && item[k] !== undefined) return item[k];
+            }
+            return '';
+        }
+
+        function formatDateToFR(val) {
+            if (!val || val === '-' || val === '--') return '';
+            let str = String(val).trim();
+            if (str.includes('T')) str = str.split('T')[0];
+            if (str.includes('-')) {
+                const parts = str.split('-');
+                if (parts.length === 3) return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+            }
+            if (str.includes('/')) {
+                const parts = str.split('/');
+                if (parts.length === 3) return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+            }
+            return str;
+        }
+
+        function formatDateToISO(val) {
+            if (!val || val === '-' || val === '--') return '';
+            let str = String(val).trim();
+            if (str.includes('T')) str = str.split('T')[0];
+            if (str.includes('/')) {
+                const parts = str.split('/');
+                if (parts.length === 3) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+            }
+            return str;
+        }
+
+        function getTodayISO() {
+            const today = new Date();
+            return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        }
+
+        function libelleStatut(code) {
+            if (code === 'CLOTURE') return '🟢 Clôturé';
+            if (code === 'NON_CLOTURE') return '🔴 Non clôturé';
+            return '🟡 En cours';
+        }
+
+        function getSnapshotPointFC(item) {
+            const ev = item.eval || {};
+            return JSON.stringify({
+                date: formatDateToISO(item._bddDateControle || (missionData && missionData.metadata ? missionData.metadata.dateControle : '')),
+                statut: ev.statutConstat || 'EN_COURS',
+                pop: Number(ev.population) || 0,
+                ech: Number(ev.echantillon) || 0,
+                ok: Number(ev.nombreOk) || 0,
+                ko: Number(ev.nombreKo) || 0,
+                constat: String(ev.constat || '').trim(),
+                reco: String(ev.recommandation || '').trim(),
+                avis: String(ev.avisResponsable || '').trim()
+            });
+        }
+
+        let filtreProcessusControleur = 'TOUS';
+        let fcVideManuellement = false;
+
+        function estUtilisateurSiegeFC() {
+            return Boolean(window.FCIAuth && typeof window.FCIAuth.isSiege === 'function' && window.FCIAuth.isSiege());
+        }
+
+        function estPlanificationFCDiffuseePourControleur(p, user) {
+            if (!p || !user) return false;
+            const src = String(p.sourceFeuille || p.module || '').trim().toUpperCase();
+            const typeCtrl = String(p.typeControle || '').trim().toUpperCase();
+            const idPlan = String(p.idPlanification || '').trim().toUpperCase();
+            if (src === 'FV' || src === 'ENCAISSES' || src === 'VERIFICATION') return false;
+            if (typeCtrl === 'VÉRIFICATION' || typeCtrl === 'VERIFICATION' || typeCtrl === 'FV') return false;
+            if (idPlan.startsWith('PLAN-FV') || idPlan.startsWith('FV-')) return false;
+
+            const wf = String(p.statutWorkflow || '').trim().toUpperCase();
+            if (wf && wf !== 'DIFFUSEE') return false;
+
+            const uName = String(user.username || user.identifiant || '').trim().toUpperCase();
+            if (!uName) return false;
+            const ctrlId = String(p.controleurId || '').trim().toUpperCase();
+            const assignes = Array.isArray(p.controleursAssignes)
+                ? p.controleursAssignes.map(x => String(x || '').trim().toUpperCase())
+                : [];
+            return ctrlId === uName || assignes.includes(uName);
+        }
+
+        function getMissionsPlanifieesDiffuseesControleur() {
+            if (estUtilisateurSiegeFC()) return [];
+            const user = getCurrentAuthUser();
+            if (!user) return [];
+            const db = lireDBSecurisee();
+            return (db.planifications || [])
+                .filter(p => estPlanificationFCDiffuseePourControleur(p, user))
+                .sort((a, b) => String(b.dateDiffusion || b.createdAt || '').localeCompare(String(a.dateDiffusion || a.createdAt || '')));
+        }
+
+        function renderMissionsPlanifieesControleur() {
+            const container = document.getElementById('controleur-missions-diffusees-container');
+            if (!container) return;
+
+            // Consigne impérative : la fiche de contrôle des collaborateurs du Siège reste strictement inchangée.
+            if (estUtilisateurSiegeFC()) {
+                container.innerHTML = '';
+                return;
+            }
+
+            const user = getCurrentAuthUser();
+            const missions = getMissionsPlanifieesDiffuseesControleur();
+            if (!user || missions.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            const db = lireDBSecurisee();
+            const constatsBDD = db.constatsControle || [];
+            const activePlanId = missionData && missionData.metadata ? (missionData.metadata.idPlanificationSiege || '') : '';
+
+            container.innerHTML = `
+                <div class="ctrl-missions-card">
+                    <div class="section-line-label" style="color:#0369A1; margin-bottom:4px;">
+                        <span><i class="fa-solid fa-briefcase"></i> Mes Missions Planifiées &amp; Diffusées par le Siège (${escapeHtml(user.username)})</span>
+                        <span class="date-bdd-pill">${missions.length} mission(s) affectée(s)</span>
+                        <button type="button" class="btn btn-danger btn-sm" style="margin-left:auto;" onclick="viderEspaceFCAction('SUIVI_PLANIF_FC', 'Mes Missions Planifiées &amp; Diffusées (FC)', 'MISSIONS')" title="Vider les missions planifiées de votre compte">
+                            <i class="fa-solid fa-trash-can"></i> Vider
+                        </button>
+                    </div>
+                    <div style="font-size:0.76rem; color:var(--text-muted);">
+                        Seuls les centres et missions qui vous ont été nominativement affectés après validation Directeur s'affichent ici. Sélectionnez une mission pour précharger automatiquement la fiche.
+                    </div>
+                    <div class="ctrl-missions-grid">
+                        ${missions.map(p => {
+                            const isActive = Boolean(activePlanId && activePlanId === p.idPlanification);
+                            const pts = Array.isArray(p.pointsControle) ? p.pointsControle : [];
+                            const procs = Array.isArray(p.processusList) && p.processusList.length > 0
+                                ? p.processusList
+                                : [...new Set(pts.map(pt => getItemVal(pt, ['Processus'])).filter(Boolean))];
+                            const nbArchives = constatsBDD.filter(c => c && c.idPlanificationSiege === p.idPlanification).length;
+                            const st = String(p.statutExecution || 'PLANIFIEE').toUpperCase();
+                            const badgeSt = (st === 'REALISEE' || (pts.length > 0 && nbArchives >= pts.length))
+                                ? '<span class="pc-feedback-pill pc-feedback-archive"><i class="fa-solid fa-circle-check"></i> Réalisée</span>'
+                                : (st === 'EN_COURS' || nbArchives > 0
+                                    ? `<span class="pc-feedback-pill pc-feedback-modifier"><i class="fa-solid fa-spinner"></i> En cours (${nbArchives}/${pts.length} PC)</span>`
+                                    : '<span class="pc-feedback-pill pc-feedback-suivi"><i class="fa-regular fa-clock"></i> À exécuter</span>');
+                            const periodeTxt = p.periodeLabel
+                                ? `${p.periodeLabel} (${formatDateToFR(p.dateDebut)} → ${formatDateToFR(p.dateFin)})`
+                                : `${formatDateToFR(p.dateDebut)} → ${formatDateToFR(p.dateFin)}`;
+
+                            return `
+                                <div class="ctrl-mission-tile ${isActive ? 'active-tile' : ''}">
+                                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                                        <div>
+                                            <div style="font-weight:800; color:var(--primary); font-size:0.86rem;">${escapeHtml(p.entite || p.site || p.centre || '--')}</div>
+                                            <div style="font-size:0.74rem; color:var(--text-muted);">
+                                                Région : <b>${escapeHtml(normaliserRegion(p.region || ''))}</b> · Type : <b>${escapeHtml(p.typeControle || 'Thématique')}</b>
+                                            </div>
+                                        </div>
+                                        ${badgeSt}
+                                    </div>
+                                    <div style="font-size:0.74rem; color:#334155;">
+                                        <i class="fa-regular fa-calendar"></i> ${escapeHtml(periodeTxt)}
+                                    </div>
+                                    <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                                        ${procs.map(pr => `<span style="font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:4px; background:#DBEAFE; color:#1E40AF;">${escapeHtml(pr)}</span>`).join('')}
+                                        <span style="font-size:0.68rem; font-weight:700; padding:2px 6px; border-radius:4px; background:#FEF3C7; color:#92400E;">${pts.length} PC</span>
+                                    </div>
+                                    <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+                                        <button type="button" class="btn btn-sm ${isActive ? 'btn-accent' : 'btn-primary'}" onclick="chargerMissionPlanifieeControleur('${String(p.idPlanification || '').replace(/'/g, "\\'")}')">
+                                            <i class="fa-solid ${isActive ? 'fa-check' : 'fa-download'}"></i> ${isActive ? 'Mission active' : 'Charger cette mission'}
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function getClePointPlanificationFC(pt) {
+            if (!pt) return '';
+            const proc = String(getItemVal(pt, ['Processus']) || '').trim();
+            const ctrl = String(getItemVal(pt, ['Intitulé Contrôle', 'Intitulé de contrôle']) || '').trim();
+            const pc = String(getItemVal(pt, ['Points de contrôle', 'Point de contrôle']) || '').trim();
+            return `${proc}||${ctrl}||${pc}`;
+        }
+
+        function getPointsRestantsPlanificationFC(plan) {
+            const pts = Array.isArray(plan && plan.pointsControle) ? plan.pointsControle : [];
+            const retiresSet = new Set(Array.isArray(plan && plan.pointsRetiresFiche) ? plan.pointsRetiresFiche : []);
+            if (retiresSet.size === 0) return pts;
+            return pts.filter(pt => !retiresSet.has(getClePointPlanificationFC(pt)));
+        }
+
+        function marquerPointRetireDansPlanification(db, idPlanification, point) {
+            if (!db || !idPlanification || !point || !Array.isArray(db.planifications)) return false;
+            const idxPlan = db.planifications.findIndex(p => p && p.idPlanification === idPlanification);
+            if (idxPlan === -1) return false;
+            const plan = db.planifications[idxPlan];
+            const cle = getClePointPlanificationFC(point);
+            if (!cle) return false;
+            const retires = Array.isArray(plan.pointsRetiresFiche) ? [...plan.pointsRetiresFiche] : [];
+            if (!retires.includes(cle)) {
+                retires.push(cle);
+            }
+            plan.pointsRetiresFiche = retires;
+            const totalPts = Array.isArray(plan.pointsControle) ? plan.pointsControle.length : 0;
+            if (totalPts > 0 && getPointsRestantsPlanificationFC(plan).length === 0) {
+                plan.statutExecution = 'REALISEE';
+            }
+            db.planifications[idxPlan] = plan;
+            return true;
+        }
+
+        function synchroniserGitHubEnArrierePlanFC(lotConstats, entite, idMission) {
+            if (typeof FCIDatabase === 'undefined' || typeof FCIDatabase.archiverSurGitHub !== 'function') return;
+            if (typeof FCIDatabase.getGitHubToken === 'function' && !FCIDatabase.getGitHubToken()) return;
+            FCIDatabase.archiverSurGitHub('FC', entite || 'Controle', idMission || Date.now(), lotConstats)
+                .then(gh => {
+                    if (gh && gh.success && gh.path) {
+                        const statusEl = document.getElementById('searchStatus');
+                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('GitHub')) {
+                            statusEl.innerText += ` | GitHub : ${gh.path}`;
+                        }
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function chargerMissionPlanifieeControleur(idPlanification) {
+            if (estUtilisateurSiegeFC()) return;
+            const user = getCurrentAuthUser();
+            const missions = getMissionsPlanifieesDiffuseesControleur();
+            const plan = missions.find(p => p.idPlanification === idPlanification);
+            if (!plan) return;
+
+            fcVideManuellement = false;
+            filtreProcessusControleur = 'TOUS';
+
+            const pointsNonRetires = getPointsRestantsPlanificationFC(plan);
+            if (pointsNonRetires.length === 0) {
+                viderFormulaireFC();
+                const statusEl = document.getElementById('searchStatus');
+                if (statusEl) {
+                    statusEl.innerText = `Tous les points de contrôle de la mission (${plan.entite || plan.site || '--'}) ont déjà été traités et déplacés dans la BDD.`;
+                }
+                return;
+            }
+
+            const db = lireDBSecurisee();
+            const constatsPlan = (db.constatsControle || []).filter(c => c && c.idPlanificationSiege === plan.idPlanification);
+            const homeReg = getUserHomeRegion();
+            const missionRegion = normaliserRegion(plan.region || homeReg);
+            const idMission = plan.idMissionExecution || plan.idMission || ('MIS-' + Date.now());
+            const dateCtrlToday = formatDateToFR(getTodayISO());
+
+            const pointsHydrates = pointsNonRetires.map(pt => {
+                const pProc = getItemVal(pt, ['Processus']);
+                const pPc = getItemVal(pt, ['Points de contrôle', 'Point de contrôle']);
+                const pCtrl = getItemVal(pt, ['Intitulé Contrôle', 'Intitulé de contrôle']);
+                const existant = constatsPlan.find(c =>
+                    String(c.processus || '').trim() === String(pProc || '').trim() &&
+                    String(c.pc || '').trim() === String(pPc || '').trim() &&
+                    String(c.controle || '').trim() === String(pCtrl || '').trim()
+                );
+
+                if (existant) {
+                    const objEx = {
+                        ...pt,
+                        _bddIdConstat: existant.idConstat,
+                        _bddIdMission: existant.idMission || idMission,
+                        _espaceSaisie: existant.espaceSaisie || 'REGIONAL',
+                        _bddDateControle: formatDateToFR(existant.date || existant.dateControle) || dateCtrlToday,
+                        _isModifie: Boolean(existant.isModifie || existant.modifie),
+                        _isSuivi: Boolean(existant.isSuivi || existant.suivi),
+                        eval: {
+                            population: existant.pop || 0,
+                            echantillon: existant.ech || 0,
+                            nombreOk: existant.ok || 0,
+                            nombreKo: existant.ko || 0,
+                            tauxConformite: (existant.tc !== undefined ? existant.tc : 0).toString(),
+                            statutConstat: existant.statut || 'EN_COURS',
+                            constat: existant.constat || '',
+                            recommandation: existant.recommandation || '',
+                            avisResponsable: existant.avisResponsable || ''
+                        }
+                    };
+                    objEx._initialSnapshot = getSnapshotPointFC(objEx);
+                    return objEx;
+                }
+
+                return {
+                    ...pt,
+                    _bddDateControle: dateCtrlToday,
+                    eval: {
+                        population: 0,
+                        echantillon: 0,
+                        nombreOk: 0,
+                        nombreKo: 0,
+                        tauxConformite: "0.00",
+                        statutConstat: 'EN_COURS',
+                        constat: '',
+                        recommandation: '',
+                        avisResponsable: ''
+                    }
+                };
+            });
+
+            missionData = {
+                metadata: {
+                    idMission,
+                    idPlanificationSiege: plan.idPlanification,
+                    campagneSiegeId: plan.campagneSiegeId || plan.idCampagne || '',
+                    titreCampagne: plan.titreCampagne || '',
+                    valideParDirecteur: Boolean(plan.valideParDirecteur),
+                    periodeLabel: plan.periodeLabel || '',
+                    planifiePar: 'SIEGE',
+                    auteurSiege: plan.auteurSiege || '',
+                    region: missionRegion,
+                    entite: plan.entite || plan.site || plan.centre || '',
+                    typeControle: plan.typeControle || 'Thématique',
+                    dateControle: dateCtrlToday,
+                    periodeDebut: formatDateToFR(plan.dateDebut || ''),
+                    periodeFin: formatDateToFR(plan.dateFin || ''),
+                    dateDebutControle: plan.dateDebut || '',
+                    dateFinControle: plan.dateFin || '',
+                    controleurs: user ? user.username : (plan.controleurId || ''),
+                    controleurId: user ? user.username : (plan.controleurId || ''),
+                    controleursAssignes: plan.controleursAssignes || [user ? user.username : ''],
+                    controleurRegion: homeReg || missionRegion,
+                    auteurRegion: homeReg || missionRegion,
+                    espaceSaisie: 'REGIONAL',
+                    createdAt: new Date().toISOString()
+                },
+                pointsControle: pointsHydrates
+            };
+
+            if (String(plan.statutExecution || 'PLANIFIEE').toUpperCase() === 'PLANIFIEE' &&
+                typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.marquerPlanificationStatut === 'function') {
+                FCIDatabase.marquerPlanificationStatut(plan.idPlanification, 'EN_COURS', {
+                    idMissionExecution: idMission,
+                    executePar: user ? user.username : ''
+                });
+            }
+
+            sauvegarderLocalement();
+            renderPage();
+            renderMissionsPlanifieesControleur();
+        }
+
+        function selectionnerProcessusFiltreControleur(procName) {
+            if (estUtilisateurSiegeFC()) return;
+            filtreProcessusControleur = procName || 'TOUS';
+            renderPage();
+        }
+
+        function autoPrechargerMissionControleurSiNecessaire() {
+            if (estUtilisateurSiegeFC() || fcVideManuellement) return;
+            if (missionData && Array.isArray(missionData.pointsControle) && missionData.pointsControle.length > 0) return;
+
+            const missions = getMissionsPlanifieesDiffuseesControleur();
+            if (missions.length === 0) return;
+
+            const missionsAvecPcRestants = missions.filter(m => getPointsRestantsPlanificationFC(m).length > 0);
+            if (missionsAvecPcRestants.length === 0) return;
+
+            const cible = missionsAvecPcRestants.find(m => String(m.statutExecution || '').toUpperCase() !== 'REALISEE') || missionsAvecPcRestants[0];
+            if (cible) {
+                chargerMissionPlanifieeControleur(cible.idPlanification);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            chargerDonneesMission();
+            if (!estUtilisateurSiegeFC()) {
+                autoPrechargerMissionControleurSiNecessaire();
+                renderMissionsPlanifieesControleur();
+            }
+            remplirFiltresBDD();
+        });
+
+        window.addEventListener('fci-auth-ready', () => {
+            if (missionData) {
+                const homeReg = getUserHomeRegion();
+                if (homeReg && missionData.metadata && !missionData.metadata.region) {
+                    missionData.metadata.region = homeReg;
+                }
+                renderPage();
+            } else if (!estUtilisateurSiegeFC()) {
+                autoPrechargerMissionControleurSiNecessaire();
+            }
+            if (!estUtilisateurSiegeFC()) {
+                renderMissionsPlanifieesControleur();
+            }
+            remplirFiltresBDD();
+        });
+
+        window.addEventListener('fci-db-synced', () => {
+            if (!estUtilisateurSiegeFC()) {
+                autoPrechargerMissionControleurSiNecessaire();
+                renderMissionsPlanifieesControleur();
+            }
+            remplirFiltresBDD();
+        });
+
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'fci_v2_database') {
+                if (!estUtilisateurSiegeFC()) {
+                    renderMissionsPlanifieesControleur();
+                }
+                remplirFiltresBDD();
+            } else if (e.key === 'fci_fiche_controle_active') {
+                chargerDonneesMission();
+                if (!estUtilisateurSiegeFC()) {
+                    renderMissionsPlanifieesControleur();
+                }
+            }
+        });
+
+        function reinitialiserFiltresBDD() {
+            const selDate = document.getElementById('filterBddDate');
+            const selReg = document.getElementById('filterBddRegion');
+            const selSite = document.getElementById('filterBddSite');
+            const selProc = document.getElementById('filterBddProcessus');
+            if (selDate) selDate.value = '';
+            if (selReg) selReg.value = '';
+            if (selSite) selSite.value = '';
+            if (selProc) selProc.value = '';
+            remplirFiltresBDD();
+            if (!missionData) {
+                document.getElementById('searchStatus').innerText = '';
+            }
+        }
+
+        function remplirFiltresBDD() {
+            const db = lireDBSecurisee();
+            const mapMissions = {};
+            (db.missions || []).forEach(m => { if (m.idMission) mapMissions[m.idMission] = m; });
+
+            const constats = db.constatsControle || [];
+
+            const badgeCount = document.getElementById('bddCountInfo');
+            if (badgeCount) {
+                badgeCount.innerText = `${constats.length} constat(s) FC en BDD`;
+            }
+
+            const selDate = document.getElementById('filterBddDate');
+            const selReg = document.getElementById('filterBddRegion');
+            const selSite = document.getElementById('filterBddSite');
+            const selProc = document.getElementById('filterBddProcessus');
+            if (!selDate || !selReg || !selSite || !selProc) return;
+
+            let valDate = selDate.value;
+            let valReg = selReg.value;
+            let valSite = selSite.value;
+            let valProc = selProc.value;
+
+            const dates = [...new Set(
+                constats
+                    .filter(c =>
+                        (!valReg || getConstatRegion(c, mapMissions) === valReg) &&
+                        (!valSite || getConstatSite(c, mapMissions) === valSite) &&
+                        (!valProc || getConstatProcessus(c) === valProc)
+                    )
+                    .map(c => getConstatDateFR(c, mapMissions))
+                    .filter(Boolean)
+            )].sort((a, b) => formatDateToISO(b).localeCompare(formatDateToISO(a)));
+
+            if (valDate && !dates.includes(valDate)) {
+                valDate = '';
+            }
+
+            const regions = [...new Set(
+                constats
+                    .filter(c =>
+                        (!valDate || getConstatDateFR(c, mapMissions) === valDate) &&
+                        (!valSite || getConstatSite(c, mapMissions) === valSite) &&
+                        (!valProc || getConstatProcessus(c) === valProc)
+                    )
+                    .map(c => getConstatRegion(c, mapMissions))
+                    .filter(Boolean)
+            )].sort((a, b) => a.localeCompare(b, 'fr'));
+
+            if (valReg && !regions.includes(valReg)) {
+                valReg = '';
+            }
+
+            const sites = [...new Set(
+                constats
+                    .filter(c =>
+                        (!valDate || getConstatDateFR(c, mapMissions) === valDate) &&
+                        (!valReg || getConstatRegion(c, mapMissions) === valReg) &&
+                        (!valProc || getConstatProcessus(c) === valProc)
+                    )
+                    .map(c => getConstatSite(c, mapMissions))
+                    .filter(Boolean)
+            )].sort((a, b) => a.localeCompare(b, 'fr'));
+
+            if (valSite && !sites.includes(valSite)) {
+                valSite = '';
+            }
+
+            const procs = [...new Set(
+                constats
+                    .filter(c =>
+                        (!valDate || getConstatDateFR(c, mapMissions) === valDate) &&
+                        (!valReg || getConstatRegion(c, mapMissions) === valReg) &&
+                        (!valSite || getConstatSite(c, mapMissions) === valSite)
+                    )
+                    .map(c => getConstatProcessus(c))
+                    .filter(Boolean)
+            )].sort((a, b) => a.localeCompare(b, 'fr'));
+
+            if (valProc && !procs.includes(valProc)) {
+                valProc = '';
+            }
+
+            selDate.innerHTML = `<option value="">-- Toutes les dates (${dates.length}) --</option>` +
+                dates.map(d => `<option value="${d}" ${d === valDate ? 'selected' : ''}>${d}</option>`).join('');
+
+            selReg.disabled = false;
+            selReg.innerHTML = `<option value="">-- Toutes les régions (${regions.length}) --</option>` +
+                regions.map(r => `<option value="${r}" ${r === valReg ? 'selected' : ''}>${r}</option>`).join('');
+
+            selSite.innerHTML = `<option value="">-- Tous les sites (${sites.length}) --</option>` +
+                sites.map(s => `<option value="${s}" ${s === valSite ? 'selected' : ''}>${s}</option>`).join('');
+
+            selProc.innerHTML = `<option value="">-- Tous les processus (${procs.length}) --</option>` +
+                procs.map(p => `<option value="${p}" ${p === valProc ? 'selected' : ''}>${p}</option>`).join('');
+
+            selDate.classList.toggle('filter-active', Boolean(valDate));
+            selReg.classList.toggle('filter-active', Boolean(valReg));
+            selSite.classList.toggle('filter-active', Boolean(valSite));
+            selProc.classList.toggle('filter-active', Boolean(valProc));
+
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl && (valDate || valReg || valSite || valProc)) {
+                const nbCorrespondants = constats.filter(c =>
+                    (!valDate || getConstatDateFR(c, mapMissions) === valDate) &&
+                    (!valReg || getConstatRegion(c, mapMissions) === valReg) &&
+                    (!valSite || getConstatSite(c, mapMissions) === valSite) &&
+                    (!valProc || getConstatProcessus(c) === valProc)
+                ).length;
+                statusEl.innerText = `${nbCorrespondants} constat(s) correspondant(s) en BDD`;
+            }
+        }
+
+        function onFilterBDDChange(source = '') {
+            if (source === 'DATE') {
+                document.getElementById('filterBddRegion').value = '';
+                document.getElementById('filterBddSite').value = '';
+                document.getElementById('filterBddProcessus').value = '';
+            } else if (source === 'REGION') {
+                document.getElementById('filterBddSite').value = '';
+                document.getElementById('filterBddProcessus').value = '';
+            } else if (source === 'SITE') {
+                document.getElementById('filterBddProcessus').value = '';
+            }
+            remplirFiltresBDD();
+        }
+
+        function chargerDonneesMission() {
+            const dataRaw = localStorage.getItem('fci_fiche_controle_active');
+            if (!dataRaw) { afficherEtatVide(); return; }
+
+            missionData = JSON.parse(dataRaw);
+            if (!missionData.pointsControle || missionData.pointsControle.length === 0) { afficherEtatVide(); return; }
+            if (!missionData.metadata) missionData.metadata = {};
+
+            const homeReg = getUserHomeRegion();
+            if (missionData.metadata.region) {
+                missionData.metadata.region = normaliserRegion(missionData.metadata.region);
+            } else if (homeReg) {
+                missionData.metadata.region = homeReg;
+            }
+
+            if (!missionData._loadedFromBDDFilter && !missionData.metadata.controleurs) {
+                missionData.metadata.controleurs = '';
+            }
+
+            missionData.metadata.dateControle = formatDateToFR(missionData.metadata.dateControle) || formatDateToFR(getTodayISO());
+            missionData.metadata.periodeDebut = formatDateToFR(missionData.metadata.periodeDebut || missionData.metadata.dateDebutControle);
+            missionData.metadata.periodeFin = formatDateToFR(missionData.metadata.periodeFin || missionData.metadata.dateFinControle);
+
+            missionData.pointsControle.forEach((item) => {
+                if (!item._bddDateControle) {
+                    item._bddDateControle = missionData.metadata.dateControle;
+                }
+                if (!item.eval) {
+                    item.eval = {
+                        population: 0,
+                        echantillon: 0,
+                        nombreOk: 0,
+                        nombreKo: 0,
+                        tauxConformite: "0.00",
+                        statutConstat: 'EN_COURS',
+                        constat: '',
+                        recommandation: '',
+                        avisResponsable: ''
+                    };
+                }
+            });
+
+            renderPage();
+        }
+
+        function renderSaisieBar() {
+            const barContainer = document.getElementById('saisie-bar-container');
+            if (!missionData || !missionData.pointsControle || missionData.pointsControle.length === 0) {
+                barContainer.innerHTML = '';
+                return;
+            }
+
+            const meta = missionData.metadata || {};
+            const homeReg = getUserHomeRegion();
+
+            const dateCtrlFR = formatDateToFR(meta.dateControle) || formatDateToFR(getTodayISO());
+            const dateCtrlISO = formatDateToISO(dateCtrlFR);
+            const dateDebutISO = formatDateToISO(meta.periodeDebut);
+            const dateFinISO = formatDateToISO(meta.periodeFin);
+
+            const regionActuelle = meta.region || '';
+            const regionOptionsHtml = LISTE_REGIONS.map(r =>
+                `<option value="${r}" ${regionActuelle === r ? 'selected' : ''}>${r}</option>`
+            ).join('');
+
+            const centresDisponibles = CENTRES_PAR_REGION[regionActuelle] || [];
+            let centreOptionsHtml = '';
+            if (!regionActuelle) {
+                centreOptionsHtml = `<option value="">-- Région requise --</option>`;
+            } else {
+                centreOptionsHtml = `<option value="">-- Sélectionner centre --</option>`;
+                centresDisponibles.forEach(c => {
+                    centreOptionsHtml += `<option value="${c}" ${meta.entite === c ? 'selected' : ''}>${c}</option>`;
+                });
+                if (meta.entite && !centresDisponibles.includes(meta.entite)) {
+                    centreOptionsHtml += `<option value="${meta.entite}" selected>${meta.entite}</option>`;
+                }
+            }
+
+            const isMandatSiege = String(meta.planifiePar || '').toUpperCase() === 'SIEGE' || Boolean(meta.idPlanificationSiege);
+            const badgeMandatSiege = isMandatSiege
+                ? `<span class="date-modified-pill" style="background:#FEF3C7; color:#92400E; border-color:#F59E0B;"><i class="fa-solid fa-landmark"></i> Planifié par le Siège${meta.auteurSiege ? ' (' + meta.auteurSiege + ')' : ''}</span>`
+                : '';
+
+            const isInterRegional = Boolean(homeReg && regionActuelle && homeReg !== regionActuelle);
+            const badgeInterReg = isInterRegional
+                ? `<span class="date-modified-pill" style="background:#FEF3C7; color:#92400E; border-color:#F59E0B;"><i class="fa-solid fa-right-left"></i> Mission interrégionale (${homeReg} → ${regionActuelle})</span>`
+                : '';
+
+            const badgeDateInfo = `<span class="date-bdd-pill"><i class="fa-regular fa-calendar-check"></i> Date de contrôle : ${dateCtrlFR}</span>`;
+            const ctrlValEscaped = String(meta.controleurs || '').replace(/"/g, '&quot;');
+            const ctrlReadonlyAttr = ctrlValEscaped ? '' : 'readonly onfocus="this.removeAttribute(\'readonly\');"';
+
+            barContainer.innerHTML = `
+                <div class="saisie-line-card">
+                    <div class="section-line-label">
+                        <span><i class="fa-solid fa-sliders"></i> Espace Saisie de la Mission de Contrôle</span>
+                        ${badgeMandatSiege}
+                        ${badgeInterReg}
+                        <span style="margin-left:auto;">${badgeDateInfo}</span>
+                        <button type="button" class="btn btn-danger btn-sm" id="btnViderSaisieFC" onclick="viderEspaceFCAction('FC', 'Espace Saisie de la Mission de Contrôle (FC)', 'SAISIE')" title="Vider uniquement l'espace Saisie FC">
+                            <i class="fa-solid fa-trash-can"></i> Vider
+                        </button>
+                    </div>
+                    <form autocomplete="off" onsubmit="return false;">
+                        <div class="single-row-7">
+                            <div class="meta-item">
+                                <span class="label">Région du contrôle *</span>
+                                <select class="input-date-ctrl" autocomplete="off" onchange="onRegionFCChange(this.value)">
+                                    <option value="">-- Région --</option>
+                                    ${regionOptionsHtml}
+                                </select>
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Centre *</span>
+                                <select class="input-date-ctrl" autocomplete="off" ${!regionActuelle ? 'disabled' : ''} onchange="mettreAJourMetadata('entite', this.value)">
+                                    ${centreOptionsHtml}
+                                </select>
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Date contrôle *</span>
+                                <input type="date" class="input-date-ctrl" autocomplete="off" value="${dateCtrlISO}" onchange="mettreAJourMetadataDate('dateControle', this.value)">
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Date début contrôle</span>
+                                <input type="date" class="input-date-ctrl" autocomplete="off" value="${dateDebutISO}" onchange="mettreAJourMetadataDate('periodeDebut', this.value)">
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Date fin contrôle</span>
+                                <input type="date" class="input-date-ctrl" autocomplete="off" value="${dateFinISO}" onchange="mettreAJourMetadataDate('periodeFin', this.value)">
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Contrôleur *</span>
+                                <input type="text" class="input-date-ctrl" name="fci_fc_ctrl_${Date.now()}" value="${ctrlValEscaped}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ${ctrlReadonlyAttr} oninput="mettreAJourMetadata('controleurs', this.value)" placeholder="Nom du contrôleur">
+                            </div>
+                            <div class="meta-item">
+                                <span class="label">Type de contrôle</span>
+                                <select class="input-date-ctrl" autocomplete="off" onchange="mettreAJourMetadata('typeControle', this.value)">
+                                    <option value="Thématique" ${(meta.typeControle || 'Thématique') === 'Thématique' ? 'selected' : ''}>Thématique</option>
+                                    <option value="Systématique" ${meta.typeControle === 'Systématique' ? 'selected' : ''}>Systématique</option>
+                                </select>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            `;
+        }
+
+        function afficherEtatVide() {
+            document.getElementById('saisie-bar-container').innerHTML = '';
+            document.getElementById('content-area').innerHTML = `
+                <div class="empty-state">
+                    <i class="fa-solid fa-folder-open" style="font-size:3rem; color:var(--text-muted); margin-bottom:15px;"></i>
+                    <h3>Aucune mission active chargée</h3>
+                    <p>Veuillez lancer une mission depuis l'onglet Planification ou charger une fiche depuis l'espace Modification / Suivi BDD ci-dessus.</p>
+                    <br><a href="Planification.html" class="btn btn-primary"><i class="fa-solid fa-arrow-left"></i> Aller à la Planification</a>
+                </div>
+            `;
+        }
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function calculerSyntheseMission(points = []) {
+            let totalTaux = 0, nbPointsEvalues = 0;
+            let countCloture = 0, countNonCloture = 0, countEnCours = 0;
+
+            points.forEach(p => {
+                if (parseFloat(p.eval.echantillon) > 0) { totalTaux += parseFloat(p.eval.tauxConformite || 0); nbPointsEvalues++; }
+                if (p.eval.statutConstat === 'CLOTURE') countCloture++;
+                else if (p.eval.statutConstat === 'NON_CLOTURE') countNonCloture++;
+                else countEnCours++;
+            });
+
+            const tauxConformiteMoyen = nbPointsEvalues > 0 ? (totalTaux / nbPointsEvalues).toFixed(2) : "0.00";
+            const globalRate = parseFloat(tauxConformiteMoyen);
+
+            return {
+                tauxConformiteMoyen,
+                globalRate,
+                nbPointsEvalues,
+                countCloture,
+                countNonCloture,
+                countEnCours
+            };
+        }
+
+        function genererSummaryCardHTML(synthese) {
+            const { tauxConformiteMoyen, globalRate, nbPointsEvalues } = synthese;
+            let badgeText = "---", badgeClass = "", descText = "";
+            if (nbPointsEvalues === 0) {
+                badgeText = "NON ÉVALUÉ"; badgeClass = "avis-satisfaisante";
+                descText = "Aucun point de contrôle n'a encore été échantillonné pour calculer la synthèse du centre.";
+            } else if (globalRate < 60) {
+                badgeText = "Gestion non satisfaisante"; badgeClass = "avis-non-satisfaisante";
+                descText = "<strong>Niveau de risque critique :</strong> Le centre présente d'importantes défaillances dans l'application des procédures et contrôles. Un plan d'action immédiat est requis.";
+            } else if (globalRate < 80) {
+                badgeText = "Gestion satisfaisante"; badgeClass = "avis-satisfaisante";
+                descText = "<strong>Niveau de risque modéré :</strong> Exigences opérationnelles respectées dans l'ensemble, mais des écarts résiduels subsistent.";
+            } else if (globalRate < 95) {
+                badgeText = "Bonne gestion"; badgeClass = "avis-bonne";
+                descText = "<strong>Niveau de risque maîtrisé :</strong> Conformité globale élevée, ajustements mineurs à poursuivre.";
+            } else {
+                badgeText = "Très bonne gestion"; badgeClass = "avis-tres-bonne";
+                descText = "<strong>Niveau de maîtrise fort :</strong> Excellence opérationnelle et strict respect des dispositifs de contrôle permanent.";
+            }
+
+            return `
+                <section class="summary-card">
+                    <div class="summary-top">
+                        <div class="summary-info">
+                            <i class="fa-solid fa-chart-pie" style="font-size: 2rem; color: var(--accent);"></i>
+                            <div>
+                                <h3>TAUX MOYEN DU CENTRE : <span>${tauxConformiteMoyen} %</span></h3>
+                                <p style="font-size: 0.85rem; color: #CBD5E1; margin-top: 4px;">Synthèse globale calculée sur les points évalués de la mission.</p>
+                            </div>
+                        </div>
+                        <div><span class="badge-avis-global ${badgeClass}">${badgeText}</span></div>
+                    </div>
+                    <div class="center-description">
+                        <strong style="display: block; color: var(--accent); margin-bottom: 5px; text-transform: uppercase; font-size: 0.8rem;"><i class="fa-solid fa-file-contract"></i> Description & Situation du Centre :</strong>
+                        <p>${descText}</p>
+                    </div>
+                </section>
+            `;
+        }
+
+        function genererBadgeEtatPointHTML(item) {
+            const estModifieDepuisChargement = Boolean(item._initialSnapshot && item._initialSnapshot !== getSnapshotPointFC(item));
+            if (estModifieDepuisChargement) {
+                return `<span class="date-modified-pill"><i class="fa-solid fa-pen"></i> Modifié (Prêt pour Modifier ou Suivi)</span>`;
+            }
+            if (item._lastActionFeedback && item._lastActionFeedback.text) {
+                const typeClass = item._lastActionFeedback.type === 'ARCHIVE'
+                    ? 'pc-feedback-archive'
+                    : (item._lastActionFeedback.type === 'MODIFIER' ? 'pc-feedback-modifier' : 'pc-feedback-suivi');
+                const iconClass = item._lastActionFeedback.type === 'ARCHIVE'
+                    ? 'fa-circle-check'
+                    : (item._lastActionFeedback.type === 'MODIFIER' ? 'fa-pen' : 'fa-code-branch');
+                return `<span class="pc-feedback-pill ${typeClass}"><i class="fa-solid ${iconClass}"></i> ${item._lastActionFeedback.text}</span>`;
+            }
+            if (item._bddIdConstat) {
+                return `<span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">(Chargé depuis BDD — inchangé)</span>`;
+            }
+            return '';
+        }
+
+        function rafraichirIndicateursPointEtSynthese(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle)) return;
+            const item = missionData.pointsControle[index];
+            if (item) {
+                const ev = item.eval || {};
+                const dateCtrlCourante = formatDateToFR(missionData.metadata?.dateControle) || formatDateToFR(getTodayISO());
+                const dateLigneFR = formatDateToFR(item._bddDateControle || dateCtrlCourante);
+
+                const elBadge = document.getElementById(`pc-state-badge-${index}`);
+                if (elBadge) elBadge.innerHTML = genererBadgeEtatPointHTML(item);
+
+                const elDateChip = document.getElementById(`pc-chip-date-${index}`);
+                if (elDateChip) elDateChip.innerHTML = `<i class="fa-regular fa-calendar-check"></i> Date : ${dateLigneFR}`;
+
+                const elPop = document.getElementById(`pc-chip-pop-${index}`);
+                if (elPop) elPop.innerText = ev.population;
+
+                const elEch = document.getElementById(`pc-chip-ech-${index}`);
+                if (elEch) elEch.innerText = ev.echantillon;
+
+                const elOk = document.getElementById(`pc-chip-ok-${index}`);
+                if (elOk) elOk.innerText = ev.nombreOk;
+
+                const elKo = document.getElementById(`pc-chip-ko-${index}`);
+                if (elKo) elKo.innerText = ev.nombreKo;
+
+                const elTc = document.getElementById(`pc-chip-tc-${index}`);
+                if (elTc) elTc.innerText = `${ev.tauxConformite} %`;
+
+                const elStatut = document.getElementById(`pc-chip-statut-${index}`);
+                if (elStatut) elStatut.innerText = libelleStatut(ev.statutConstat);
+
+                const inpEch = document.getElementById(`pc-input-ech-${index}`);
+                if (inpEch && String(inpEch.value) !== String(ev.echantillon)) inpEch.value = ev.echantillon;
+
+                const inpOk = document.getElementById(`pc-input-ok-${index}`);
+                if (inpOk && String(inpOk.value) !== String(ev.nombreOk)) inpOk.value = ev.nombreOk;
+
+                const inpKo = document.getElementById(`pc-input-ko-${index}`);
+                if (inpKo) inpKo.value = ev.nombreKo;
+
+                const elRate = document.getElementById(`pc-rate-${index}`);
+                if (elRate) elRate.innerText = `${ev.tauxConformite} %`;
+            }
+
+            const synthese = calculerSyntheseMission(missionData.pointsControle);
+            const kpiTaux = document.getElementById('kpi-taux-moyen');
+            if (kpiTaux) kpiTaux.innerText = `${synthese.tauxConformiteMoyen} %`;
+            const kpiClot = document.getElementById('kpi-count-cloture');
+            if (kpiClot) kpiClot.innerText = synthese.countCloture;
+            const kpiNonClot = document.getElementById('kpi-count-non-cloture');
+            if (kpiNonClot) kpiNonClot.innerText = synthese.countNonCloture;
+            const kpiEnCours = document.getElementById('kpi-count-en-cours');
+            if (kpiEnCours) kpiEnCours.innerText = synthese.countEnCours;
+
+            const summaryContainer = document.getElementById('summary-card-container');
+            if (summaryContainer) summaryContainer.innerHTML = genererSummaryCardHTML(synthese);
+        }
+
+        function renderPage() {
+            const contentArea = document.getElementById('content-area');
+            const points = missionData.pointsControle || [];
+
+            if (points.length === 0) { afficherEtatVide(); return; }
+
+            renderSaisieBar();
+
+            const parProcessus = {};
+            points.forEach(p => {
+                const proc = getItemVal(p, ['Processus']) || "Processus Non Spécifié";
+                if (!parProcessus[proc]) parProcessus[proc] = [];
+                parProcessus[proc].push(p);
+            });
+
+            const synthese = calculerSyntheseMission(points);
+            const dateCtrlCourante = formatDateToFR(missionData.metadata?.dateControle) || formatDateToFR(getTodayISO());
+
+            let html = `
+                <div class="kpi-grid">
+                    <div class="kpi-card" style="border-left:4px solid var(--primary);"><div><h3 id="kpi-taux-moyen">${synthese.tauxConformiteMoyen} %</h3><p style="font-size:0.8rem; color:var(--text-muted);">TC Moyen Centre</p></div></div>
+                    <div class="kpi-card"><div><h3 id="kpi-count-cloture">${synthese.countCloture}</h3><p style="font-size:0.8rem; color:var(--text-muted);">Constats Clôturés</p></div></div>
+                    <div class="kpi-card"><div><h3 id="kpi-count-non-cloture">${synthese.countNonCloture}</h3><p style="font-size:0.8rem; color:var(--text-muted);">Constats Non Clôturés</p></div></div>
+                    <div class="kpi-card"><div><h3 id="kpi-count-en-cours">${synthese.countEnCours}</h3><p style="font-size:0.8rem; color:var(--text-muted);">Constats en cours</p></div></div>
+                </div>
+            `;
+
+            const nomsProcessus = Object.keys(parProcessus);
+            if (!estUtilisateurSiegeFC() && nomsProcessus.length > 1) {
+                if (filtreProcessusControleur !== 'TOUS' && !parProcessus[filtreProcessusControleur]) {
+                    filtreProcessusControleur = 'TOUS';
+                }
+                html += `
+                    <div class="ctrl-proc-tabs">
+                        <span style="font-size:0.76rem; font-weight:800; color:var(--primary); text-transform:uppercase;"><i class="fa-solid fa-layer-group"></i> Processus de la campagne (${nomsProcessus.length}) :</span>
+                        <button type="button" class="ctrl-proc-tab ${filtreProcessusControleur === 'TOUS' ? 'active' : ''}" onclick="selectionnerProcessusFiltreControleur('TOUS')">
+                            Tous les processus (${points.length} PC)
+                        </button>
+                        ${nomsProcessus.map(np => `
+                            <button type="button" class="ctrl-proc-tab ${filtreProcessusControleur === np ? 'active' : ''}" onclick="selectionnerProcessusFiltreControleur('${String(np).replace(/'/g, "\\'")}')">
+                                ${escapeHtml(np)} (${parProcessus[np].length} PC)
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            const entriesAAfficher = (!estUtilisateurSiegeFC() && filtreProcessusControleur !== 'TOUS' && parProcessus[filtreProcessusControleur])
+                ? [[filtreProcessusControleur, parProcessus[filtreProcessusControleur]]]
+                : Object.entries(parProcessus);
+
+            for (const [proc, items] of entriesAAfficher) {
+                html += `<div class="process-group"><div class="process-header"><span><i class="fa-solid fa-diagram-project"></i> Processus : ${proc}</span><span style="background:var(--primary); color:white; padding:4px 10px; border-radius:12px; font-size:0.75rem;">${items.length} Point(s)</span></div>`;
+                items.forEach((item) => {
+                    const idx = points.indexOf(item);
+                    const ev = item.eval;
+                    const dateLigneFR = formatDateToFR(item._bddDateControle || dateCtrlCourante);
+                    const dateLigneISO = formatDateToISO(dateLigneFR);
+                    const badgeEtatLigne = genererBadgeEtatPointHTML(item);
+                    const canManagePC = canManagePointFC(item);
+                    const lockTip = canManagePC ? '' : getPointLockMessageFC(item);
+                    const disabledAttr = canManagePC ? '' : 'disabled style="opacity:0.45; cursor:not-allowed;"';
+                    const readOnlyBadge = canManagePC ? '' : '<span style="background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; padding:3px 9px; border-radius:999px; font-size:0.72rem; font-weight:800;"><i class="fa-solid fa-lock"></i> Lecture seule</span>';
+
+                    html += `
+                        <div class="control-item" id="control-item-${idx}">
+                            <div class="pc-top-bar">
+                                <div class="pc-top-info">
+                                    <span class="pc-index-badge"><i class="fa-solid fa-clipboard-check"></i> PC #${idx + 1}</span>
+                                    <span id="pc-state-badge-${idx}">${badgeEtatLigne}</span>
+                                    ${readOnlyBadge}
+                                </div>
+                                <div class="pc-action-buttons">
+                                    <button type="button" class="btn btn-sm btn-ac-pc" id="btnAcPC-${idx}" onclick="acSelectPcForCopilot(${idx})" title="Cibler ce Point de Contrôle dans l'Agent Contrôleur IA (AC)"><i class="fa-solid fa-robot"></i> AC IA</button>
+                                    <button type="button" class="btn btn-sm btn-primary" id="btnArchiverPC-${idx}" onclick="archiverPointControle(${idx})" title="Archiver uniquement ce point de contrôle dans la BDD"><i class="fa-solid fa-box-archive"></i> Archiver</button>
+                                    <button type="button" class="btn btn-sm btn-warning" id="btnModifierPC-${idx}" onclick="modifierPointControle(${idx})" ${disabledAttr} title="${canManagePC ? 'Met à jour uniquement ce point de contrôle dans la BDD avec le symbole stylo orange' : lockTip.replace(/"/g, '&quot;')}"><i class="fa-solid fa-pen"></i> Modifier</button>
+                                    <button type="button" class="btn btn-sm btn-suivi" id="btnSuiviPC-${idx}" onclick="suiviPointControle(${idx})" ${disabledAttr} title="${canManagePC ? 'Conserve la ligne initiale de ce point de contrôle sans modification et crée une nouvelle ligne de suivi dans la BDD' : lockTip.replace(/"/g, '&quot;')}"><i class="fa-solid fa-code-branch"></i> Suivi</button>
+                                    <button type="button" class="btn btn-sm btn-outline" id="btnViderPC-${idx}" onclick="viderPointControle(${idx})" title="Vider uniquement la saisie de ce point de contrôle"><i class="fa-solid fa-eraser"></i> Vider</button>
+                                    <button type="button" class="btn btn-sm btn-danger" id="btnSupprimerPC-${idx}" onclick="supprimerPointControle(${idx})" ${disabledAttr} title="${canManagePC ? 'Supprime uniquement ce point de contrôle et sa ligne correspondante de la BDD' : lockTip.replace(/"/g, '&quot;')}"><i class="fa-solid fa-trash-can"></i> Supprimer</button>
+                                </div>
+                            </div>
+                            <div style="margin-bottom:10px;">
+                                <div class="imported-meta-strip">
+                                    <span class="date-bdd-pill" id="pc-chip-date-${idx}"><i class="fa-regular fa-calendar-check"></i> Date : ${dateLigneFR}</span>
+                                    <span class="imported-chip">Pop : <strong id="pc-chip-pop-${idx}">${ev.population}</strong></span>
+                                    <span class="imported-chip">Ech : <strong id="pc-chip-ech-${idx}">${ev.echantillon}</strong></span>
+                                    <span class="imported-chip">OK : <strong id="pc-chip-ok-${idx}" style="color:var(--success);">${ev.nombreOk}</strong></span>
+                                    <span class="imported-chip">KO : <strong id="pc-chip-ko-${idx}" style="color:var(--danger);">${ev.nombreKo}</strong></span>
+                                    <span class="imported-chip">TC : <strong id="pc-chip-tc-${idx}">${ev.tauxConformite} %</strong></span>
+                                    <span class="imported-chip">Statut : <strong id="pc-chip-statut-${idx}">${libelleStatut(ev.statutConstat)}</strong></span>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                    <span style="font-size:0.78rem; background:#FEF3C7; color:#D97706; padding:3px 8px; border-radius:4px; font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Risque : ${getItemVal(item, ['Intitulé du risque', 'Intitulé risque'])}</span>
+                                </div>
+                                <div style="font-weight:700; margin-top:5px; font-size:0.92rem;">Contrôle : ${getItemVal(item, ['Intitulé Contrôle', 'Intitulé de contrôle'])}</div>
+                                <div style="font-size:0.85rem; background:#F1F5F9; padding:6px 10px; border-left:3px solid var(--primary); margin-top:5px;"><strong>PC :</strong> ${getItemVal(item, ['Points de contrôle', 'Point de contrôle'])}</div>
+                            </div>
+                            <div class="eval-section">
+                                <div class="metrics-block">
+                                    <div class="input-inline">
+                                        <label>Date *</label>
+                                        <input type="date" value="${dateLigneISO}" onchange="mettreAJourDatePoint(${idx}, this.value)">
+                                    </div>
+                                    <div class="input-inline">
+                                        <label>Statut *</label>
+                                        <select onchange="mettreAJourCalcul(${idx}, 'statutConstat', this.value)">
+                                            <option value="CLOTURE" ${ev.statutConstat === 'CLOTURE' ? 'selected' : ''}>🟢 Clôturé</option>
+                                            <option value="NON_CLOTURE" ${ev.statutConstat === 'NON_CLOTURE' ? 'selected' : ''}>🔴 Non clôturé</option>
+                                            <option value="EN_COURS" ${ev.statutConstat === 'EN_COURS' ? 'selected' : ''}>🟡 En cours</option>
+                                        </select>
+                                    </div>
+                                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+                                        <div class="input-inline"><label>Pop. *</label><input type="number" min="0" value="${ev.population}" onchange="mettreAJourCalcul(${idx}, 'population', this.value)"></div>
+                                        <div class="input-inline"><label>Échant. *</label><input id="pc-input-ech-${idx}" type="number" min="0" value="${ev.echantillon}" onchange="mettreAJourCalcul(${idx}, 'echantillon', this.value)"></div>
+                                    </div>
+                                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+                                        <div class="input-inline"><label>OK *</label><input id="pc-input-ok-${idx}" type="number" min="0" value="${ev.nombreOk}" onchange="mettreAJourCalcul(${idx}, 'nombreOk', this.value)"></div>
+                                        <div class="input-inline"><label>KO</label><input id="pc-input-ko-${idx}" type="number" value="${ev.nombreKo}" readonly style="background:#F1F5F9;"></div>
+                                    </div>
+                                    <div class="rate-box"><span>Conformité</span><strong id="pc-rate-${idx}">${ev.tauxConformite} %</strong></div>
+                                </div>
+                                <div class="fields-block">
+                                    <div class="field-group"><label><i class="fa-solid fa-pen-to-square"></i> Constat *</label><textarea oninput="mettreAJourChamp(${idx}, 'constat', this.value)" placeholder="Constats obligatoires...">${escapeHtml(ev.constat)}</textarea></div>
+                                    <div class="field-group"><label><i class="fa-solid fa-lightbulb"></i> Recommandation *</label><textarea oninput="mettreAJourChamp(${idx}, 'recommandation', this.value)" placeholder="Recommandations obligatoires...">${escapeHtml(ev.recommandation)}</textarea></div>
+                                    <div class="field-group"><label><i class="fa-solid fa-comment-dots"></i> Avis du Responsable (Facultatif)</label><textarea oninput="mettreAJourChamp(${idx}, 'avisResponsable', this.value)" placeholder="Observations du responsable de l'entité...">${escapeHtml(ev.avisResponsable || '')}</textarea></div>
+                                </div>
+                            </div>
+                        </div>`;
+                });
+                html += `</div>`;
+            }
+
+            html += `<div id="summary-card-container">${genererSummaryCardHTML(synthese)}</div>`;
+
+            contentArea.innerHTML = html;
+            try { window.dispatchEvent(new CustomEvent('fci-fc-rendered')); } catch (e) {}
+        }
+
+        window.getMissionDataFC = function () { return missionData; };
+
+        function onRegionFCChange(nouvelleRegion) {
+            missionData.metadata.region = normaliserRegion(nouvelleRegion);
+            missionData.metadata.entite = '';
+            sauvegarderLocalement();
+            renderPage();
+        }
+
+        function mettreAJourMetadataDate(champ, val) {
+            const frDate = formatDateToFR(val);
+            missionData.metadata[champ] = frDate;
+            if (champ === 'dateControle' && Array.isArray(missionData.pointsControle)) {
+                missionData.pointsControle.forEach(p => { p._bddDateControle = frDate; });
+            }
+            sauvegarderLocalement();
+            renderPage();
+        }
+
+        function mettreAJourDatePoint(index, valISO) {
+            const frDate = formatDateToFR(valISO);
+            missionData.pointsControle[index]._bddDateControle = frDate;
+            sauvegarderLocalement();
+            rafraichirIndicateursPointEtSynthese(index);
+        }
+
+        function mettreAJourMetadata(champ, val) {
+            missionData.metadata[champ] = val;
+            if (champ === 'controleurs') {
+                const u = getCurrentAuthUser();
+                const nomSaisi = String(val || '').trim();
+                if (u && (u.fonction === nomSaisi || u.username === nomSaisi)) {
+                    missionData.metadata.controleurId = u.username || '';
+                } else {
+                    missionData.metadata.controleurId = '';
+                }
+            }
+            sauvegarderLocalement();
+            if (champ !== 'controleurs') {
+                renderPage();
+            }
+        }
+
+        function mettreAJourCalcul(index, champ, valeur) {
+            const ev = missionData.pointsControle[index].eval;
+            if (champ === 'statutConstat') ev.statutConstat = valeur;
+            else ev[champ] = parseFloat(valeur) || 0;
+
+            if (ev.echantillon > ev.population && ev.population > 0) {
+                alert("⚠️ L'échantillon doit être inférieur ou égal à la population.");
+                ev.echantillon = 0;
+            }
+
+            if (ev.echantillon > 0) {
+                if (ev.nombreOk > ev.echantillon) ev.nombreOk = ev.echantillon;
+                ev.nombreKo = Math.max(0, ev.echantillon - ev.nombreOk);
+                ev.tauxConformite = ((ev.nombreOk / ev.echantillon) * 100).toFixed(2);
+            } else { ev.nombreKo = 0; ev.tauxConformite = "0.00"; }
+            sauvegarderLocalement();
+            rafraichirIndicateursPointEtSynthese(index);
+        }
+
+        function mettreAJourChamp(index, champ, val) {
+            missionData.pointsControle[index].eval[champ] = val;
+            sauvegarderLocalement();
+            rafraichirIndicateursPointEtSynthese(index);
+        }
+
+        function validerChampsObligatoires(listePointsCibles = null) {
+            const pointsAValider = listePointsCibles || (missionData ? missionData.pointsControle : []);
+            if (!missionData || !pointsAValider || pointsAValider.length === 0) {
+                return { valide: false, messageErreur: "Aucune donnée de contrôle valide." };
+            }
+            if (!missionData.metadata || !missionData.metadata.region) {
+                return { valide: false, messageErreur: "Veuillez sélectionner une Région avant d'enregistrer." };
+            }
+            if (!missionData.metadata.entite) {
+                return { valide: false, messageErreur: "Veuillez sélectionner un Centre / Entité contrôlée avant d'enregistrer." };
+            }
+            if (!missionData.metadata.controleurs || String(missionData.metadata.controleurs).trim() === '') {
+                return { valide: false, messageErreur: "Veuillez renseigner le nom du Contrôleur avant d'enregistrer." };
+            }
+            for (let p of pointsAValider) {
+                const ev = p.eval;
+                const pcName = getItemVal(p, ['Points de contrôle', 'Point de contrôle']);
+                if (ev.echantillon > ev.population && ev.population > 0) return { valide: false, messageErreur: `Point "${pcName}" : Échantillon > Population.` };
+                if (!ev.echantillon || ev.echantillon <= 0) return { valide: false, messageErreur: `Point "${pcName}" : Échantillon requis.` };
+                if (!ev.constat || ev.constat.trim() === '') return { valide: false, messageErreur: `Point "${pcName}" : Constat obligatoire.` };
+                if (!ev.recommandation || ev.recommandation.trim() === '') return { valide: false, messageErreur: `Point "${pcName}" : Recommandation obligatoire.` };
+            }
+            return { valide: true };
+        }
+
+        function getUserTracePayload(mode = 'ARCHIVE') {
+            const u = getCurrentAuthUser();
+            if (!u) return {};
+            const nom = u.fonction || u.username;
+            if (mode === 'MODIFIER') {
+                return {
+                    modifiePar: nom,
+                    modifieParId: u.username,
+                    modifieParRole: u.role
+                };
+            }
+            if (mode === 'SUIVI') {
+                return {
+                    creePar: nom,
+                    creeParId: u.username,
+                    creeParRole: u.role,
+                    suiviPar: u.username,
+                    suiviParId: u.username,
+                    suiviParRole: u.fonction || u.role || ''
+                };
+            }
+            return {
+                creePar: nom,
+                creeParId: u.username,
+                creeParRole: u.role
+            };
+        }
+
+        function construirePayloadConstatsFC(idMission, mode = 'ARCHIVE', listePointsFiltres = null, indexBase = null) {
+            const u = getCurrentAuthUser();
+            const meta = missionData.metadata || {};
+            const typeControleMission = meta.typeControle || 'Thématique';
+            const regionMission = normaliserRegion(meta.region || '');
+            const controleur = String(meta.controleurs || '').trim();
+            const controleurId = (u && (u.fonction === controleur || u.username === controleur))
+                ? u.username
+                : (meta.controleurId || (u ? u.username : ''));
+            const controleurRegion = (u && u.region && u.region !== 'SIEGE')
+                ? normaliserRegion(u.region)
+                : (meta.controleurRegion || regionMission);
+            const dateCtrlDefaut = formatDateToFR(meta.dateControle) || formatDateToFR(getTodayISO());
+            const timestamp = Date.now();
+            const sourcePoints = listePointsFiltres || missionData.pointsControle;
+            const traceUser = getUserTracePayload(mode);
+
+            return sourcePoints.map((p, idx) => {
+                const effectiveIdx = (indexBase !== null && sourcePoints.length === 1) ? indexBase : idx;
+                const dateLigne = formatDateToFR(p._bddDateControle) || dateCtrlDefaut;
+                const estSuivi = (mode === 'SUIVI') ? true : Boolean(p._isSuivi);
+                const estMarqueModifie = (mode === 'MODIFIER')
+                    ? true
+                    : (mode === 'SUIVI' ? false : Boolean(p._isModifie));
+                const idMissionLigne = (mode === 'SUIVI') ? idMission : (p._bddIdMission || idMission);
+
+                const rawRecord = {
+                    idConstat: mode === 'SUIVI'
+                        ? `CST-SUIVI-${timestamp}-${effectiveIdx + 1}`
+                        : (p._bddIdConstat || `CST-${idMissionLigne}-${timestamp}-${effectiveIdx + 1}`),
+                    idMission: idMissionLigne,
+                    ...(meta.idPlanificationSiege ? { idPlanificationSiege: meta.idPlanificationSiege, planifiePar: 'SIEGE' } : {}),
+                    sourceFeuille: 'FC',
+                    region: regionMission,
+                    typeControle: typeControleMission,
+                    entite: meta.entite || 'Controle',
+                    site: meta.entite || 'Controle',
+                    centre: meta.entite || 'Controle',
+                    controleur: controleur,
+                    controleurId: controleurId,
+                    controleurRegion: controleurRegion,
+                    auteurRegion: controleurRegion,
+                    date: dateLigne,
+                    dateControle: dateLigne,
+                    processus: getItemVal(p, ['Processus']),
+                    risque: getItemVal(p, ['Intitulé du risque', 'Intitulé risque']),
+                    controle: getItemVal(p, ['Intitulé Contrôle', 'Intitulé de contrôle']),
+                    pc: getItemVal(p, ['Points de contrôle', 'Point de contrôle']),
+                    pop: parseInt(p.eval.population) || 0,
+                    ech: parseInt(p.eval.echantillon) || 0,
+                    ok: parseInt(p.eval.nombreOk) || 0,
+                    ko: parseInt(p.eval.nombreKo) || 0,
+                    tc: parseFloat(p.eval.tauxConformite) || 0,
+                    constat: p.eval.constat,
+                    recommandation: p.eval.recommandation,
+                    avisResponsable: p.eval.avisResponsable || '',
+                    statut: p.eval.statutConstat,
+                    isModifie: estMarqueModifie,
+                    modifie: estMarqueModifie,
+                    isSuivi: estSuivi,
+                    suivi: estSuivi,
+                    dateArchivage: new Date().toISOString(),
+                    ...traceUser
+                };
+
+                const tagged = etiqueterEnregistrement(rawRecord);
+                if ((mode === 'MODIFIER' || mode === 'SUIVI') && p._espaceSaisie) {
+                    return { ...tagged, espaceSaisie: p._espaceSaisie };
+                }
+                return tagged;
+            });
+        }
+
+        function buildPermissionObjectFC(point) {
+            const meta = (missionData && missionData.metadata) ? missionData.metadata : {};
+            const p = point || {};
+            return {
+                espaceSaisie: p._espaceSaisie || meta.espaceSaisie || '',
+                region: p._bddRegion || meta.region || '',
+                controleur: p._bddControleur || meta.controleurs || '',
+                controleurId: p._bddControleurId || meta.controleurId || '',
+                controleurRegion: p._bddControleurRegion || meta.controleurRegion || '',
+                creePar: p._bddCreePar || '',
+                creeParId: p._bddCreeParId || '',
+                auteurId: p._bddAuteurId || '',
+                auteurRegion: p._bddAuteurRegion || ''
+            };
+        }
+
+        function canManagePointFC(point) {
+            if (!point || !point._bddIdConstat) return true;
+            if (typeof FCIAuth !== 'undefined' && typeof FCIAuth.canManageRecord === 'function') {
+                return FCIAuth.canManageRecord(buildPermissionObjectFC(point), FCIAuth.getCurrentUser());
+            }
+            return true;
+        }
+
+        function getPointLockMessageFC(point) {
+            if (typeof FCIAuth !== 'undefined' && typeof FCIAuth.getManageLockMessage === 'function') {
+                return FCIAuth.getManageLockMessage(buildPermissionObjectFC(point));
+            }
+            return 'Action verrouillée (lecture seule) : seuls le contrôleur, sa région, la région concernée et le Siège peuvent Modifier, Suivre ou Supprimer.';
+        }
+
+        function appendHistoryFC(existingList, actionLabel, nowIso, details = '') {
+            const cur = (typeof FCIAuth !== 'undefined' && FCIAuth.getCurrentUser()) || {};
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.appendRecordHistoryEntry === 'function') {
+                return FCIDatabase.appendRecordHistoryEntry(existingList, actionLabel, cur, nowIso, details);
+            }
+            const list = Array.isArray(existingList) ? existingList.slice() : [];
+            const uname = String(cur.username || cur.identifiant || '').trim() || '—';
+            list.push({
+                action: actionLabel,
+                utilisateur: uname,
+                auteurId: uname,
+                auteur: uname,
+                par: uname,
+                fonctionPar: cur.fonction || cur.role || '',
+                details: details || '',
+                date: nowIso || new Date().toISOString()
+            });
+            return list.slice(-50);
+        }
+
+        function logActionHistoriqueFC(actionLabel, info = {}) {
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.enregistrerActionHistorique === 'function') {
+                FCIDatabase.enregistrerActionHistorique({
+                    action: actionLabel,
+                    sourceFeuille: 'FC',
+                    recordId: info.idConstat || '',
+                    reference: info.idConstat || info.idMission || '',
+                    regionConcernee: info.region || '',
+                    centreConcerne: info.entite || info.site || '',
+                    processus: info.processus || '',
+                    pc: info.pc || '',
+                    details: info.details || ''
+                }).catch(() => {});
+            }
+        }
+
+        function archiverPointControle(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle) || !missionData.pointsControle[index]) {
+                alert("Point de contrôle introuvable.");
+                return;
+            }
+
+            const point = missionData.pointsControle[index];
+            const val = validerChampsObligatoires([point]);
+            if (!val.valide) { alert(`⚠️ ${val.messageErreur}`); return; }
+            if (typeof window.acVerifyBeforeArchiveFC === 'function' && !window.acVerifyBeforeArchiveFC(index)) return;
+
+            const meta = missionData.metadata || {};
+            const idMissionPoint = point._bddIdMission || meta.idMission || ("MIS-" + Date.now());
+            if (!meta.idMission) meta.idMission = idMissionPoint;
+            const typeControleMission = meta.typeControle || 'Thématique';
+            const regionMission = normaliserRegion(meta.region || '');
+            const dateCtrl = formatDateToFR(point._bddDateControle || meta.dateControle) || formatDateToFR(getTodayISO());
+            const controleur = String(meta.controleurs || '').trim();
+            const pcName = getItemVal(point, ['Points de contrôle', 'Point de contrôle']) || `PC #${index + 1}`;
+            const nowIso = new Date().toISOString();
+
+            const constatsBDD = construirePayloadConstatsFC(idMissionPoint, 'ARCHIVE', [point], index);
+            const constatArchive = constatsBDD[0];
+
+            const db = lireDBSecurisee();
+            const listeExistante = db.constatsControle || [];
+            const idxExistant = listeExistante.findIndex(c => c.idConstat && c.idConstat === constatArchive.idConstat);
+            const prevHist = idxExistant !== -1 ? listeExistante[idxExistant].historiqueActions : point._historiqueActions;
+            constatArchive.historiqueActions = appendHistoryFC(prevHist, 'Archivée', nowIso, `TC ${constatArchive.tc}% · ${constatArchive.statut}`);
+            constatArchive.derniereAction = 'Archivée';
+            constatArchive.derniereActionPar = (FCIAuth && FCIAuth.getCurrentUser() && FCIAuth.getCurrentUser().username) || '';
+            constatArchive.derniereActionDate = nowIso;
+
+            if (idxExistant !== -1) {
+                listeExistante[idxExistant] = { ...listeExistante[idxExistant], ...constatArchive };
+            } else {
+                listeExistante.push(constatArchive);
+            }
+            db.constatsControle = listeExistante;
+
+            upsertMissionFCEnBDD(db, {
+                idMission: idMissionPoint,
+                idPlanificationSiege: meta.idPlanificationSiege || '',
+                planifiePar: meta.planifiePar || '',
+                region: regionMission,
+                entite: meta.entite || '',
+                dateFR: dateCtrl,
+                dateDebut: meta.periodeDebut || '',
+                dateFin: meta.periodeFin || '',
+                controleur,
+                controleurId: constatArchive?.controleurId || meta.controleurId || '',
+                controleurRegion: constatArchive?.controleurRegion || getUserHomeRegion() || regionMission,
+                typeControle: typeControleMission,
+                constats: constatsBDD,
+                pointsSelectionnes: missionData.pointsControle
+            });
+
+            if (meta.idPlanificationSiege) {
+                marquerPointRetireDansPlanification(db, meta.idPlanificationSiege, point);
+            }
+
+            // Suppression immédiate du PC concerné de la FC (avant toute synchro réseau)
+            retirerPointControleDeLaFiche(point, true);
+            sauvegarderDBSecurisee(db);
+            logActionHistoriqueFC('Archivée', {
+                idConstat: constatArchive.idConstat,
+                idMission: idMissionPoint,
+                region: regionMission,
+                entite: meta.entite || '',
+                processus: constatArchive.processus || '',
+                pc: pcName,
+                details: `TC ${constatArchive.tc}% · ${constatArchive.statut}`
+            });
+            if (typeof FCIDatabase === 'undefined') {
+                remplirFiltresBDD();
+                if (!estUtilisateurSiegeFC()) renderMissionsPlanifieesControleur();
+            }
+
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl) {
+                statusEl.innerText = `PC #${index + 1} archivé et déplacé dans la BDD ("${pcName}") — PC supprimé de la fiche, les autres PC restent intacts`;
+            }
+
+            // Synchro GitHub en arrière-plan (non bloquante)
+            synchroniserGitHubEnArrierePlanFC(constatsBDD, meta.entite || '', idMissionPoint);
+        }
+
+        function trouverFicheControleBDD() {
+            const fDate = document.getElementById('filterBddDate').value;
+            const fReg = document.getElementById('filterBddRegion').value;
+            const fSite = document.getElementById('filterBddSite').value;
+            const fProc = document.getElementById('filterBddProcessus').value;
+
+            if (!fDate && !fReg && !fSite && !fProc) {
+                alert("Veuillez sélectionner au moins un critère (Date de contrôle, Région, Site contrôlé ou Processus contrôlé) dans la BDD.");
+                return;
+            }
+
+            const db = lireDBSecurisee();
+            const mapMissions = {};
+            (db.missions || []).forEach(m => { if (m.idMission) mapMissions[m.idMission] = m; });
+
+            const constatsTrouves = (db.constatsControle || []).filter(c =>
+                (!fDate || getConstatDateFR(c, mapMissions) === fDate) &&
+                (!fReg || getConstatRegion(c, mapMissions) === fReg) &&
+                (!fSite || getConstatSite(c, mapMissions) === fSite) &&
+                (!fProc || getConstatProcessus(c) === fProc)
+            );
+
+            if (constatsTrouves.length === 0) {
+                alert("Aucun constat correspondant dans la BDD pour ces critères.");
+                return;
+            }
+
+            const demoB = document.getElementById('fcDemoBanner');
+            if (demoB) demoB.style.display = 'none';
+
+            const premierConstat = constatsTrouves[0];
+            const selectedId = premierConstat.idMission || ("MIS-BDD-" + Date.now());
+            const missionInfo = mapMissions[selectedId] || {};
+            const typeCtrlRecupere = premierConstat.typeControle || missionInfo.typeControle || 'Thématique';
+            const regionRecuperee = normaliserRegion(premierConstat.region || missionInfo.region || '');
+            const dateCtrlTrouvee = getConstatDateFR(premierConstat, mapMissions) || formatDateToFR(missionInfo.date) || formatDateToFR(getTodayISO());
+            const siteTrouve = getConstatSite(premierConstat, mapMissions) || missionInfo.entite || '';
+
+            missionData = {
+                _loadedFromBDDFilter: { date: fDate, region: fReg, site: fSite, processus: fProc },
+                _loadedConstatIds: constatsTrouves.map(c => c.idConstat).filter(Boolean),
+                metadata: {
+                    idMission: selectedId,
+                    idPlanificationSiege: premierConstat.idPlanificationSiege || missionInfo.idPlanificationSiege || '',
+                    planifiePar: premierConstat.planifiePar || missionInfo.planifiePar || '',
+                    espaceSaisie: premierConstat.espaceSaisie || missionInfo.espaceSaisie || '',
+                    region: regionRecuperee,
+                    entite: siteTrouve,
+                    typeControle: typeCtrlRecupere,
+                    dateControle: dateCtrlTrouvee,
+                    periodeDebut: formatDateToFR(missionInfo.dateDebut || ''),
+                    periodeFin: formatDateToFR(missionInfo.dateFin || ''),
+                    controleurs: premierConstat.controleur || missionInfo.controleur || '',
+                    controleurId: premierConstat.controleurId || missionInfo.controleurId || '',
+                    controleurRegion: premierConstat.controleurRegion || missionInfo.controleurRegion || regionRecuperee
+                },
+                pointsControle: constatsTrouves.map(c => {
+                    const dLigne = getConstatDateFR(c, mapMissions) || dateCtrlTrouvee;
+                    const pointObj = {
+                        _bddIdConstat: c.idConstat,
+                        _bddIdMission: c.idMission || selectedId,
+                        _espaceSaisie: c.espaceSaisie || '',
+                        _bddRegion: c.region || regionRecuperee,
+                        _bddControleur: c.controleur || missionInfo.controleur || '',
+                        _bddControleurId: c.controleurId || missionInfo.controleurId || '',
+                        _bddControleurRegion: c.controleurRegion || missionInfo.controleurRegion || '',
+                        _bddCreePar: c.creePar || '',
+                        _bddCreeParId: c.creeParId || '',
+                        _bddAuteurId: c.auteurId || '',
+                        _bddAuteurRegion: c.auteurRegion || '',
+                        _historiqueActions: Array.isArray(c.historiqueActions) ? c.historiqueActions.slice() : [],
+                        _initialDate: dLigne,
+                        _bddDateControle: dLigne,
+                        _isModifie: Boolean(c.isModifie || c.modifie),
+                        _isSuivi: Boolean(c.isSuivi || c.suivi || String(c.idConstat || '').toUpperCase().includes('SUIVI')),
+                        Processus: getConstatProcessus(c),
+                        "Intitulé du risque": c.risque,
+                        "Intitulé Contrôle": c.controle,
+                        "Points de contrôle": c.pc,
+                        eval: {
+                            population: c.pop || 0,
+                            echantillon: c.ech || 0,
+                            nombreOk: c.ok || 0,
+                            nombreKo: c.ko || 0,
+                            tauxConformite: (c.tc !== undefined ? c.tc : 0).toString(),
+                            statutConstat: c.statut || 'EN_COURS',
+                            constat: c.constat || '',
+                            recommandation: c.recommandation || '',
+                            avisResponsable: c.avisResponsable || ''
+                        }
+                    };
+                    pointObj._initialSnapshot = getSnapshotPointFC(pointObj);
+                    return pointObj;
+                })
+            };
+
+            sauvegarderLocalement();
+            renderPage();
+            document.getElementById('searchStatus').innerText = `${constatsTrouves.length} ligne(s) FC importée(s) — Région : ${regionRecuperee || '--'} | Site : ${siteTrouve || '--'} | Date initiale : ${dateCtrlTrouvee}`;
+        }
+
+        function modifierPointControle(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle) || !missionData.pointsControle[index]) {
+                alert("Point de contrôle introuvable.");
+                return;
+            }
+
+            const point = missionData.pointsControle[index];
+            if (!canManagePointFC(point)) {
+                alert(`🔒 ${getPointLockMessageFC(point)}`);
+                return;
+            }
+            if (point._initialSnapshot && point._initialSnapshot === getSnapshotPointFC(point)) {
+                alert("⚠️ Aucune modification détectée sur ce point de contrôle.\nModifiez d'abord ce point de contrôle (date, statut, constat, chiffres...) avant de cliquer sur Modifier.");
+                return;
+            }
+
+            const val = validerChampsObligatoires([point]);
+            if (!val.valide) { alert(`⚠️ ${val.messageErreur}`); return; }
+
+            const db = lireDBSecurisee();
+            const meta = missionData.metadata || {};
+            const idMissionPoint = point._bddIdMission || meta.idMission || ("MIS-" + Date.now());
+            if (!meta.idMission) meta.idMission = idMissionPoint;
+            const dateCtrl = formatDateToFR(point._bddDateControle || meta.dateControle) || formatDateToFR(getTodayISO());
+            const pcName = getItemVal(point, ['Points de contrôle', 'Point de contrôle']) || `PC #${index + 1}`;
+            const nowIso = new Date().toISOString();
+
+            const constatsMisAJour = construirePayloadConstatsFC(idMissionPoint, 'MODIFIER', [point], index);
+            const itemMaj = constatsMisAJour[0];
+            const listeExistante = db.constatsControle || [];
+
+            let idxExistant = itemMaj.idConstat
+                ? listeExistante.findIndex(c => c.idConstat === itemMaj.idConstat)
+                : -1;
+            if (idxExistant === -1) {
+                idxExistant = listeExistante.findIndex(c =>
+                    c.idMission === itemMaj.idMission && c.pc === itemMaj.pc && c.controle === itemMaj.controle
+                );
+            }
+
+            const prevObj = idxExistant !== -1 ? listeExistante[idxExistant] : {};
+            const enregistrementFinal = {
+                ...prevObj,
+                ...itemMaj,
+                isModifie: true,
+                modifie: true,
+                dateModification: nowIso,
+                historiqueActions: appendHistoryFC(prevObj.historiqueActions || point._historiqueActions, 'Modifiée', nowIso, `TC ${itemMaj.tc}% · ${itemMaj.statut}`),
+                derniereAction: 'Modifiée',
+                derniereActionPar: (FCIAuth && FCIAuth.getCurrentUser() && FCIAuth.getCurrentUser().username) || '',
+                derniereActionDate: nowIso
+            };
+
+            if (idxExistant !== -1) {
+                listeExistante[idxExistant] = enregistrementFinal;
+            } else {
+                listeExistante.push(enregistrementFinal);
+            }
+
+            db.constatsControle = listeExistante;
+
+            upsertMissionFCEnBDD(db, {
+                idMission: idMissionPoint,
+                idPlanificationSiege: meta.idPlanificationSiege || '',
+                planifiePar: meta.planifiePar || '',
+                region: normaliserRegion(meta.region || ''),
+                entite: meta.entite || '',
+                dateFR: dateCtrl,
+                dateDebut: meta.periodeDebut || '',
+                dateFin: meta.periodeFin || '',
+                controleur: String(meta.controleurs || '').trim(),
+                controleurId: itemMaj?.controleurId || meta.controleurId || '',
+                controleurRegion: itemMaj?.controleurRegion || getUserHomeRegion() || meta.region || '',
+                typeControle: meta.typeControle || 'Thématique',
+                constats: [enregistrementFinal],
+                pointsSelectionnes: missionData.pointsControle
+            });
+
+            if (meta.idPlanificationSiege) {
+                marquerPointRetireDansPlanification(db, meta.idPlanificationSiege, point);
+            }
+
+            retirerPointControleDeLaFiche(point, true);
+            sauvegarderDBSecurisee(db);
+            logActionHistoriqueFC('Modifiée', {
+                idConstat: enregistrementFinal.idConstat,
+                idMission: idMissionPoint,
+                region: normaliserRegion(meta.region || ''),
+                entite: meta.entite || '',
+                processus: enregistrementFinal.processus || '',
+                pc: pcName,
+                details: `TC ${enregistrementFinal.tc}% · ${enregistrementFinal.statut}`
+            });
+            if (typeof FCIDatabase === 'undefined') {
+                remplirFiltresBDD();
+                if (!estUtilisateurSiegeFC()) renderMissionsPlanifieesControleur();
+            }
+
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl) {
+                statusEl.innerText = `PC #${index + 1} modifié et déplacé dans la BDD ("${pcName}") — PC supprimé de la fiche, les autres PC restent intacts`;
+            }
+
+            synchroniserGitHubEnArrierePlanFC([enregistrementFinal], meta.entite || '', idMissionPoint);
+        }
+
+        function suiviPointControle(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle) || !missionData.pointsControle[index]) {
+                alert("Point de contrôle introuvable.");
+                return;
+            }
+
+            const point = missionData.pointsControle[index];
+            if (!canManagePointFC(point)) {
+                alert(`🔒 ${getPointLockMessageFC(point)}`);
+                return;
+            }
+            if (point._initialSnapshot && point._initialSnapshot === getSnapshotPointFC(point)) {
+                alert("⚠️ Aucune modification détectée sur ce point de contrôle.\nEffectuez d'abord vos modifications sur ce PC avant de cliquer sur Suivi : la ligne initiale sera conservée intacte et une nouvelle ligne de suivi sera ajoutée dans la BDD.");
+                return;
+            }
+
+            const val = validerChampsObligatoires([point]);
+            if (!val.valide) { alert(`⚠️ ${val.messageErreur}`); return; }
+
+            const db = lireDBSecurisee();
+            const meta = missionData.metadata || {};
+            const idMissionSuivi = "MIS-SUIVI-" + Date.now();
+            const dateCtrl = formatDateToFR(point._bddDateControle || meta.dateControle) || formatDateToFR(getTodayISO());
+            const typeControleMission = meta.typeControle || 'Thématique';
+            const regionMission = normaliserRegion(meta.region || '');
+            const controleur = String(meta.controleurs || '').trim();
+            const pcName = getItemVal(point, ['Points de contrôle', 'Point de contrôle']) || `PC #${index + 1}`;
+            const nowIso = new Date().toISOString();
+
+            const nouvellesLignesSuivi = construirePayloadConstatsFC(idMissionSuivi, 'SUIVI', [point], index);
+            const curSuiviUser = (FCIAuth && FCIAuth.getCurrentUser() && FCIAuth.getCurrentUser().username) || '';
+            nouvellesLignesSuivi.forEach(item => {
+                item.historiqueActions = appendHistoryFC(point._historiqueActions, 'Suivi (2ᵉ contrôle)', nowIso, `TC ${item.tc}% · ${item.statut}`);
+                item.suiviPar = item.suiviPar || curSuiviUser;
+                item.suiviParId = item.suiviParId || curSuiviUser;
+                item.dateSuivi = nowIso;
+                item.derniereAction = 'Suivi (2ᵉ contrôle)';
+                item.derniereActionPar = curSuiviUser;
+                item.derniereActionDate = nowIso;
+            });
+
+            db.constatsControle = [...(db.constatsControle || []), ...nouvellesLignesSuivi];
+
+            upsertMissionFCEnBDD(db, {
+                idMission: idMissionSuivi,
+                idPlanificationSiege: meta.idPlanificationSiege || '',
+                planifiePar: meta.planifiePar || '',
+                region: regionMission,
+                entite: meta.entite || '',
+                dateFR: dateCtrl,
+                dateDebut: meta.periodeDebut || '',
+                dateFin: meta.periodeFin || '',
+                controleur,
+                controleurId: nouvellesLignesSuivi[0]?.controleurId || meta.controleurId || '',
+                controleurRegion: nouvellesLignesSuivi[0]?.controleurRegion || getUserHomeRegion() || regionMission,
+                typeControle: typeControleMission,
+                constats: nouvellesLignesSuivi,
+                pointsSelectionnes: [point]
+            });
+
+            if (meta.idPlanificationSiege) {
+                marquerPointRetireDansPlanification(db, meta.idPlanificationSiege, point);
+            }
+
+            retirerPointControleDeLaFiche(point, true);
+            sauvegarderDBSecurisee(db);
+            logActionHistoriqueFC('Suivi (2ᵉ contrôle)', {
+                idConstat: nouvellesLignesSuivi[0]?.idConstat || idMissionSuivi,
+                idMission: idMissionSuivi,
+                region: regionMission,
+                entite: meta.entite || '',
+                processus: nouvellesLignesSuivi[0]?.processus || '',
+                pc: pcName,
+                details: `TC ${nouvellesLignesSuivi[0]?.tc}% · ${nouvellesLignesSuivi[0]?.statut}`
+            });
+            if (typeof FCIDatabase === 'undefined') {
+                remplirFiltresBDD();
+                if (!estUtilisateurSiegeFC()) renderMissionsPlanifieesControleur();
+            }
+
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl) {
+                statusEl.innerText = `Nouvelle ligne de suivi déplacée dans la BDD pour PC #${index + 1} ("${pcName}") — PC supprimé de la fiche, les autres PC restent intacts`;
+            }
+
+            synchroniserGitHubEnArrierePlanFC(nouvellesLignesSuivi, meta.entite || '', idMissionSuivi);
+        }
+
+        function supprimerPointControle(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle) || !missionData.pointsControle[index]) {
+                alert("Point de contrôle introuvable.");
+                return;
+            }
+
+            const point = missionData.pointsControle[index];
+            if (!canManagePointFC(point)) {
+                alert(`🔒 ${getPointLockMessageFC(point)}`);
+                return;
+            }
+            const meta = missionData.metadata || {};
+            const pcName = getItemVal(point, ['Points de contrôle', 'Point de contrôle']) || `PC #${index + 1}`;
+            const idConstatCible = point._bddIdConstat || '';
+            const idMissionPoint = point._bddIdMission || meta.idMission || '';
+            const idPlanificationSiege = meta.idPlanificationSiege || '';
+
+            const msgConfirmation = idConstatCible
+                ? `Voulez-vous vraiment supprimer ce point de contrôle de la fiche et de la BDD ?\n\n• PC #${index + 1} : ${pcName}`
+                : `Voulez-vous vraiment supprimer ce point de contrôle de la fiche en cours ?\n\n• PC #${index + 1} : ${pcName}`;
+
+            if (!confirm(msgConfirmation)) return;
+
+            let supprimeEnBDD = false;
+            let dbModifiee = false;
+            const db = (idConstatCible || idPlanificationSiege) ? lireDBSecurisee() : null;
+
+            if (db && idConstatCible) {
+                const avant = (db.constatsControle || []).length;
+                db.constatsControle = (db.constatsControle || []).filter(c => c.idConstat !== idConstatCible);
+                supprimeEnBDD = db.constatsControle.length < avant;
+                if (supprimeEnBDD) dbModifiee = true;
+
+                if (Array.isArray(missionData._loadedConstatIds)) {
+                    missionData._loadedConstatIds = missionData._loadedConstatIds.filter(id => id !== idConstatCible);
+                }
+
+                if (supprimeEnBDD && idMissionPoint) {
+                    const restantsMission = (db.constatsControle || []).filter(c => c.idMission === idMissionPoint);
+                    if (restantsMission.length === 0) {
+                        db.missions = (db.missions || []).filter(m => m.idMission !== idMissionPoint);
+                    } else {
+                        const idxMission = (db.missions || []).findIndex(m => m.idMission === idMissionPoint);
+                        if (idxMission !== -1) {
+                            const tauxMoyen = Number((restantsMission.reduce((acc, item) => acc + (parseFloat(item.tc) || 0), 0) / restantsMission.length).toFixed(2));
+                            let statutMission = 'EN_COURS';
+                            if (restantsMission.every(item => item.statut === 'CLOTURE')) {
+                                statutMission = 'CLOTURE';
+                            } else if (restantsMission.some(item => item.statut === 'NON_CLOTURE')) {
+                                statutMission = 'NON_CLOTURE';
+                            }
+                            db.missions[idxMission] = {
+                                ...db.missions[idxMission],
+                                tauxMoyen,
+                                nbConstats: restantsMission.length,
+                                statut: statutMission
+                            };
+                        }
+                    }
+                }
+            }
+
+            if (db && idPlanificationSiege) {
+                if (marquerPointRetireDansPlanification(db, idPlanificationSiege, point)) {
+                    dbModifiee = true;
+                }
+            }
+
+            // Supprimer UNIQUEMENT le PC concerné immédiatement sans toucher aux autres PC affichés
+            retirerPointControleDeLaFiche(point, dbModifiee);
+
+            if (db && dbModifiee) {
+                sauvegarderDBSecurisee(db);
+                if (supprimeEnBDD) {
+                    logActionHistoriqueFC('Supprimée', {
+                        idConstat: idConstatCible,
+                        idMission: idMissionPoint,
+                        region: normaliserRegion(point._bddRegion || meta.region || ''),
+                        entite: meta.entite || '',
+                        processus: getItemVal(point, ['Processus', 'processus']) || '',
+                        pc: pcName,
+                        details: 'Suppression définitive du constat FC en BDD'
+                    });
+                }
+                if (typeof FCIDatabase === 'undefined') {
+                    remplirFiltresBDD();
+                    if (!estUtilisateurSiegeFC()) renderMissionsPlanifieesControleur();
+                }
+                if (supprimeEnBDD && typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.supprimerDeArchiveGitHub === 'function') {
+                    if (typeof FCIDatabase.getGitHubToken !== 'function' || FCIDatabase.getGitHubToken()) {
+                        const dateRefDel = point._bddDateControle || meta.dateControle || '';
+                        FCIDatabase.supprimerDeArchiveGitHub('FC', [idConstatCible], dateRefDel).catch(() => {});
+                    }
+                }
+            }
+
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl) {
+                statusEl.innerText = supprimeEnBDD
+                    ? `Point de contrôle supprimé de la BDD et de la fiche ("${pcName}") — Les autres PC restent intacts`
+                    : `Point de contrôle supprimé de la fiche ("${pcName}") — Les autres PC restent intacts`;
+            }
+        }
+
+        // =========================================================================
+        // MODE DÉMO FEUILLE 3 — FICHE DE CONTRÔLE (FC) (MODÈLE GA — NON DESTRUCTIF)
+        // =========================================================================
+        const FC_DEMO_SCENARIOS = [
+            {
+                region: 'MARRAKECH',
+                entite: 'MARRAKECH GUELIZ',
+                typeControle: 'Thématique',
+                points: [
+                    {
+                        Processus: 'Courrier & Colis',
+                        'Intitulé du risque': 'Retard de distribution et non-traçabilité des envois recommandés',
+                        'Intitulé Contrôle': 'Vérification du délai de traitement et d\'émargement des envois recommandés',
+                        'Points de contrôle': 'Contrôle des bordereaux d\'émargement et des délais de remise au destinataire',
+                        eval: {
+                            population: 120, echantillon: 30, nombreOk: 26, nombreKo: 4, tauxConformite: '86.67',
+                            statutConstat: 'EN_COURS',
+                            constat: '4 envois recommandés sur 30 présentent un retard de remise de 48h sans mention de motif sur le registre.',
+                            recommandation: 'Instaurer un pointage quotidien de fin de tournée visé par le chef de centre.',
+                            avisResponsable: 'Plan de rattrapage lancé dès la semaine prochaine avec suivi hebdomadaire.'
+                        }
+                    },
+                    {
+                        Processus: 'Courrier & Colis',
+                        'Intitulé du risque': 'Perte ou détérioration des colis en instance',
+                        'Intitulé Contrôle': 'Contrôle physique de l\'aire de stockage des instances colis',
+                        'Points de contrôle': 'Concordance entre le stock physique en instance et l\'état informatique',
+                        eval: {
+                            population: 45, echantillon: 20, nombreOk: 20, nombreKo: 0, tauxConformite: '100',
+                            statutConstat: 'CLOTURE',
+                            constat: 'Inventaire physique conforme à 100 % avec l\'état des instances du système.',
+                            recommandation: 'Maintenir le rangement par date d\'arrivée et le contrôle bimensuel.',
+                            avisResponsable: 'RAS — bonne maîtrise du suivi des instances.'
+                        }
+                    }
+                ]
+            },
+            {
+                region: 'CASA',
+                entite: 'CASA ANFA',
+                typeControle: 'Complet',
+                points: [
+                    {
+                        Processus: 'Sécurité & Moyens Généraux',
+                        'Intitulé du risque': 'Accès non autorisé aux locaux sensibles et zones de tri',
+                        'Intitulé Contrôle': 'Vérification du dispositif de contrôle d\'accès et du registre des visiteurs',
+                        'Points de contrôle': 'Tenue à jour du registre des accès et fonctionnement des badges sécurisés',
+                        eval: {
+                            population: 60, echantillon: 25, nombreOk: 17, nombreKo: 8, tauxConformite: '68',
+                            statutConstat: 'NON_CLOTURE',
+                            constat: '8 entrées externes non consignées dans le registre et badge d\'accès latéral défaillant.',
+                            recommandation: 'Réparer le lecteur de badge sous 72h et rendre obligatoire l\'émargement systématique.',
+                            avisResponsable: 'Demande d\'intervention technique ouverte auprès des moyens généraux.'
+                        }
+                    },
+                    {
+                        Processus: 'Sécurité & Moyens Généraux',
+                        'Intitulé du risque': 'Défaillance du système de vidéosurveillance',
+                        'Intitulé Contrôle': 'Contrôle opérationnel des caméras et de la durée de conservation',
+                        'Points de contrôle': 'Vérification de l\'enregistrement continu et des angles de couverture guichet',
+                        eval: {
+                            population: 12, echantillon: 12, nombreOk: 11, nombreKo: 1, tauxConformite: '91.67',
+                            statutConstat: 'EN_COURS',
+                            constat: '1 caméra sur 12 (zone chargement arrière) présente un défaut d\'alimentation intermittente.',
+                            recommandation: 'Remplacer le bloc d\'alimentation et vérifier la conservation sur 30 jours.',
+                            avisResponsable: 'Technicien planifié sous 48 heures.'
+                        }
+                    }
+                ]
+            },
+            {
+                region: 'RABAT',
+                entite: 'RABAT AGDAL',
+                typeControle: 'Thématique',
+                points: [
+                    {
+                        Processus: 'Achats et Gestion des Fournisseurs',
+                        'Intitulé du risque': 'Réception de fournitures sans bon de livraison validé',
+                        'Intitulé Contrôle': 'Rapprochement bons de commande / bons de livraison / factures',
+                        'Points de contrôle': 'Existence de la double signature réceptionnaire et responsable d\'entité',
+                        eval: {
+                            population: 40, echantillon: 20, nombreOk: 18, nombreKo: 2, tauxConformite: '90',
+                            statutConstat: 'EN_COURS',
+                            constat: '2 bons de livraison ne comportent pas le visa du responsable d\'entité.',
+                            recommandation: 'Exiger systématiquement la double signature avant transmission à la comptabilité.',
+                            avisResponsable: 'Note de rappel diffusée au magasinier.'
+                        }
+                    }
+                ]
+            },
+            {
+                region: 'TANGER',
+                entite: 'TANGER VILLE',
+                typeControle: 'Inopiné',
+                points: [
+                    {
+                        Processus: 'Qualité de Service & Guichet',
+                        'Intitulé du risque': 'Non-respect des procédures d\'accueil et d\'affichage réglementaire',
+                        'Intitulé Contrôle': 'Vérification de la conformité de l\'affichage tarifaire et des horaires',
+                        'Points de contrôle': 'Présence des grilles tarifaires à jour et du cahier de réclamations',
+                        eval: {
+                            population: 15, echantillon: 15, nombreOk: 15, nombreKo: 0, tauxConformite: '100',
+                            statutConstat: 'CLOTURE',
+                            constat: 'Affichage réglementaire complet, lisible et conforme aux dernières circulaires.',
+                            recommandation: 'Poursuivre la revue mensuelle de l\'affichage en agence.',
+                            avisResponsable: 'Satisfaisant — aucune anomalie relevée.'
+                        }
+                    }
+                ]
+            }
+        ];
+        let fcDemoCursor = 0;
+
+        function chargerModeDemoFC() {
+            const cur = (typeof FCIAuth !== 'undefined' && FCIAuth.getCurrentUser()) || {};
+            const siege = estUtilisateurSiegeFC();
+            const uReg = getUserHomeRegion();
+            const idx = fcDemoCursor % FC_DEMO_SCENARIOS.length;
+            fcDemoCursor++;
+            const sc = FC_DEMO_SCENARIOS[idx];
+
+            const targetRegion = (!siege && uReg) ? uReg : sc.region;
+            const sitesList = (typeof SITES_PAR_REGION !== 'undefined' && SITES_PAR_REGION[targetRegion]) ? SITES_PAR_REGION[targetRegion] : [];
+            const targetSite = (!siege && sitesList.length > 0) ? sitesList[idx % sitesList.length] : sc.entite;
+            const dateFR = formatDateToFR(getTodayISO());
+
+            missionData = {
+                _isDemo: true,
+                metadata: {
+                    idMission: 'MIS-DEMO-' + Date.now(),
+                    region: targetRegion,
+                    entite: targetSite,
+                    typeControle: sc.typeControle,
+                    dateControle: dateFR,
+                    periodeDebut: dateFR,
+                    periodeFin: dateFR,
+                    controleurs: cur.fonction || cur.username || 'Contrôleur',
+                    controleurId: cur.username || '',
+                    controleurRegion: uReg || targetRegion
+                },
+                pointsControle: sc.points.map(pt => ({
+                    ...pt,
+                    _bddDateControle: dateFR,
+                    eval: { ...pt.eval }
+                }))
+            };
+
+            sauvegarderLocalement();
+            renderPage();
+
+            const banner = document.getElementById('fcDemoBanner');
+            if (banner) {
+                banner.style.display = 'flex';
+                banner.innerHTML = `
+                    <span><i class="fa-solid fa-play-circle" style="color:#2563EB;"></i> <strong>Mode démo actif (scénario ${idx + 1}/${FC_DEMO_SCENARIOS.length}) :</strong> fiche FC pré-remplie (${targetRegion} — ${targetSite}, ${sc.points.length} PC) <strong>sans écriture en BDD</strong>. Cliquez sur <strong>Archiver</strong> pour tester l'enregistrement, recliquez sur <strong>Mode démo</strong> pour un autre scénario, ou sur <strong>Vider</strong> pour effacer.</span>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('fcDemoBanner').style.display='none'">Fermer</button>
+                `;
+            }
+            const card = document.getElementById('mission-content-area') || document.querySelector('.control-item');
+            if (card && typeof card.scrollIntoView === 'function') {
+                card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function retirerPointControleDeLaFiche(pointOuIndex, skipSyncUI = false) {
+            if (!missionData || !Array.isArray(missionData.pointsControle)) return;
+            const idx = (typeof pointOuIndex === 'number')
+                ? pointOuIndex
+                : missionData.pointsControle.indexOf(pointOuIndex);
+            if (idx < 0 || idx >= missionData.pointsControle.length) return;
+            missionData.pointsControle.splice(idx, 1);
+            if (missionData.pointsControle.length === 0) {
+                viderFormulaireFC();
+            } else {
+                // Si l'onglet processus actif côté contrôleur n'a plus de PC, revenir sur TOUS
+                if (!estUtilisateurSiegeFC() && filtreProcessusControleur !== 'TOUS') {
+                    const encorePresent = missionData.pointsControle.some(
+                        pt => (getItemVal(pt, ['Processus']) || 'Général') === filtreProcessusControleur
+                    );
+                    if (!encorePresent) {
+                        filtreProcessusControleur = 'TOUS';
+                    }
+                }
+                sauvegarderLocalement();
+                renderPage();
+                if (!skipSyncUI && !estUtilisateurSiegeFC()) {
+                    renderMissionsPlanifieesControleur();
+                }
+            }
+        }
+
+        function viderPointControle(index) {
+            if (!missionData || !Array.isArray(missionData.pointsControle) || !missionData.pointsControle[index]) {
+                return;
+            }
+            const point = missionData.pointsControle[index];
+            const pcName = getItemVal(point, ['Points de contrôle', 'Point de contrôle']) || `PC #${index + 1}`;
+            point.eval = {
+                population: 0,
+                echantillon: 0,
+                nombreOk: 0,
+                nombreKo: 0,
+                tauxConformite: '0',
+                statutConstat: 'EN_COURS',
+                constat: '',
+                recommandation: '',
+                avisResponsable: ''
+            };
+            delete point._lastActionFeedback;
+            sauvegarderLocalement();
+            renderPage();
+            const statusEl = document.getElementById('searchStatus');
+            if (statusEl) {
+                statusEl.innerText = `Saisie du PC #${index + 1} ("${pcName}") vidée — Les autres PC restent intacts`;
+            }
+        }
+
+        function sauvegarderLocalement() { localStorage.setItem('fci_fiche_controle_active', JSON.stringify(missionData)); }
+
+        function viderFormulaireFC() {
+            if (!estUtilisateurSiegeFC()) {
+                fcVideManuellement = true;
+                filtreProcessusControleur = 'TOUS';
+            }
+            localStorage.removeItem('fci_fiche_controle_active');
+            missionData = null;
+            afficherEtatVide();
+            document.getElementById('searchStatus').innerText = '';
+            reinitialiserFiltresBDD();
+            if (!estUtilisateurSiegeFC()) {
+                renderMissionsPlanifieesControleur();
+            }
+        }
+
+        function viderEspaceFCAction(scope = 'FC', label = 'Fiche de Contrôle (FC)', spaceTarget = 'GLOBAL') {
+            if (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.viderDonneesEspace === 'function') {
+                const res = FCIDatabase.viderDonneesEspace(scope, { label });
+                if (res && res.cancelled) return;
+            }
+            if (spaceTarget === 'MISSIONS') {
+                try {
+                    if (!estUtilisateurSiegeFC()) {
+                        renderMissionsPlanifieesControleur();
+                    }
+                } catch (e) {}
+                return;
+            }
+            if (spaceTarget === 'SAISIE') {
+                if (missionData && missionData.metadata) {
+                    missionData.metadata.region = '';
+                    missionData.metadata.entite = '';
+                    missionData.metadata.dateControle = formatDateToFR(getTodayISO());
+                    missionData.metadata.periodeDebut = '';
+                    missionData.metadata.periodeFin = '';
+                    missionData.metadata.controleurs = '';
+                    missionData.metadata.typeControle = 'Thématique';
+                    sauvegarderLocalement();
+                    renderSaisieBar();
+                }
+                try { remplirFiltresBDD(); } catch (e) {}
+                return;
+            }
+            if (spaceTarget === 'MODIF') {
+                reinitialiserFiltresBDD();
+                try { remplirFiltresBDD(); } catch (e) {}
+                if (missionData && missionData._loadedFromBDDFilter) {
+                    viderFormulaireFC();
+                }
+                const statusEl = document.getElementById('searchStatus');
+                if (statusEl) statusEl.innerText = '';
+                return;
+            }
+            viderFormulaireFC();
+            try { remplirFiltresBDD(); } catch (e) {}
+            try {
+                if (!estUtilisateurSiegeFC()) {
+                    renderMissionsPlanifieesControleur();
+                }
+            } catch (e) {}
+        }
+
+        function exporterExcel() {
+            if (!missionData || !missionData.pointsControle) return;
+            XLSX.writeFile(XLSX.utils.json_to_sheet(missionData.pointsControle), "FicheControle_Export.xlsx");
+        }
+    </script>
+</body>
+</html>
