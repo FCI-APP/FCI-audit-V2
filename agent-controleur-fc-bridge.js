@@ -92,7 +92,9 @@
         const style = document.getElementById('ac-writing-style')?.value || 'AUTO';
         return {
             niveauRedaction: level,
+            styleExpression: style,
             styleTexte: style,
+            directives: activeProposals.join(' ; '),
             propositionsActives: activeProposals.slice()
         };
     }
@@ -507,14 +509,17 @@
 
         const btn = document.getElementById('ac-btn-generate-all');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Rédaction IA en cours...'; }
+        const t0 = Date.now();
 
         try {
             pushUndoSnapshot(indices, 'Génération IA de A à Z');
             let updatedCount = 0;
             let lastMetricsParsed = null;
             let engineUsed = 'MOTEUR_EXPERT_BARID';
+            let engineLabel = '';
+            let fallbackReason = '';
 
-            for (const idx of indices) {
+            const tasks = indices.map(async (idx) => {
                 const metricsParsed = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
                 if (indices.length === 1 && metricsParsed) {
                     lastMetricsParsed = metricsParsed;
@@ -529,28 +534,40 @@
                     : (isOnlyShortNumbers ? `${autoFromMetrics}\nPrécision contrôleur : ${rawDraft}` : rawDraft);
 
                 const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
-                const fcDirective = `Rédige comme un Auditeur Senior / Contrôleur Permanent de Barid Al-Maghrib (style FRAP/IIA de haut niveau, formulation institutionnelle rigoureuse, SANS jamais répéter mot pour mot le brouillon). Intègre naturellement les indicateurs POP=${rec.population}, ECH=${rec.echantillon}, OK=${rec.nombreOk}, KO=${rec.nombreKo}, TC=${rec.tauxConformite}% dans le Constat et formule une Recommandation SMART opérationnelle avec délai cible et preuve de régularisation attendue. Ne renseigne jamais l'avis du chef de centre.`;
+                const fcDirective = `Rédige comme un Auditeur Interne & Contrôleur Permanent Senior de Barid Al-Maghrib (standards IIA / COSO / FRAP, niveau Direction Générale). INTERDICTION FORMELLE DE RÉPÉTER OU PARAPHRASER LE BROUILLON : élève chaque note brute en une analyse d'audit professionnelle approfondie (fait objectivé, écart au référentiel, cause racine probable, exposition au risque). Intègre avec élégance les indicateurs POP=${rec.population || '--'}, ECH=${rec.echantillon || '--'}, OK=${rec.nombreOk || '--'}, KO=${rec.nombreKo || '--'}, TC=${rec.tauxConformite || '--'}% dans le Constat et formule une Recommandation SMART complète (mesure immédiate, action préventive structurelle, responsable, délai impératif, justificatif probant de clôture). Ne renseigne JAMAIS l'avis du chef de centre.`;
                 const opts = Object.assign({}, baseOpts, {
-                    propositionsActives: [fcDirective, ...(baseOpts.propositionsActives || [])],
+                    cloudDirective: fcDirective,
                     processusForce: rec.processus || ''
                 });
 
                 const result = await IA.genererFicheDepuisBrouillon(enrichedDraft, opts);
-                if (result && result.engine) engineUsed = result.engine;
+                return { idx, result };
+            });
+
+            const outcomes = await Promise.all(tasks);
+            for (const { idx, result } of outcomes) {
+                const meta = (result && result._meta) ? result._meta : {};
+                if (meta.moteur) engineUsed = meta.moteur;
+                else if (result && result.engine) engineUsed = result.engine;
+                if (meta.moteurLabel) engineLabel = meta.moteurLabel;
+                if (meta.fallbackReason && !fallbackReason) fallbackReason = meta.fallbackReason;
                 const patch = (result && result.patch) ? result.patch : (result || {});
                 if (applyPatchToPC(idx, patch, null)) updatedCount++;
             }
 
             persistAndRefreshFC();
-            const isCloudUsed = IA.isCloudModeReady && IA.isCloudModeReady() && engineUsed !== 'MOTEUR_EXPERT_BARID';
+            const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
+            const isCloudUsed = String(engineUsed || '').startsWith('HYBRIDE_');
             const labelCible = indices.length > 1 ? `${updatedCount} PC de la fiche` : `PC #${indices[0] + 1}`;
             const mInfo = (indices.length === 1 && lastMetricsParsed)
                 ? `<br><strong>Chiffres extraits &amp; calculés :</strong> POP=${lastMetricsParsed.population ?? '--'}, ECH=${lastMetricsParsed.echantillon ?? '--'}, OK=${lastMetricsParsed.nombreOk ?? '--'}, KO=${lastMetricsParsed.nombreKo ?? '--'}, TC=${lastMetricsParsed.tauxConformite ?? '--'}%`
                 : '';
-            const cloudHint = !isCloudUsed
-                ? `<br><span style="color:#1D4ED8;font-weight:700;">💡 Mode local actif : pour une rédaction IA générative avancée (Gemini / ChatGPT) et la dictée vocale Darija+FR, activez votre clé API dans <a href="GestionAcces.html#tabAgentIA" style="color:#1D4ED8;text-decoration:underline;">Feuille 8 → Onglet 5 (Agent Contrôleur IA)</a>.</span>`
-                : `<br><span style="color:#059669;font-weight:700;">✨ Rédigé par IA Générative Cloud (${esc(engineUsed)}) — style Contrôle Permanent de haut niveau.</span>`;
-            showFeedback('ok', `⚡ Rédaction IA appliquée sur ${labelCible}`,
+            const cloudHint = isCloudUsed
+                ? `<br><span style="color:#059669;font-weight:700;">✨ Rédigé par ${esc(engineLabel || engineUsed)} en <strong>${elapsedSec} s</strong> — style Contrôle Permanent de haut niveau.</span>`
+                : (fallbackReason
+                    ? `<br><span style="color:#B45309;font-weight:700;">⚠️ Bascule moteur local (${elapsedSec} s) : ${esc(fallbackReason)}. Vérifiez votre clé API dans <a href="GestionAcces.html#tabAgentIA" style="color:#1D4ED8;text-decoration:underline;">Feuille 8 → Onglet 5</a>.</span>`
+                    : `<br><span style="color:#1D4ED8;font-weight:700;">💡 Mode local actif (${elapsedSec} s) : pour une rédaction IA générative avancée (Gemini / ChatGPT), activez votre clé API dans <a href="GestionAcces.html#tabAgentIA" style="color:#1D4ED8;text-decoration:underline;">Feuille 8 → Onglet 5 (Agent Contrôleur IA)</a>.</span>`);
+            showFeedback('ok', `⚡ Rédaction IA appliquée sur ${labelCible} (${elapsedSec} s)`,
                 `Constat et Recommandation SMART générés (Niveau : <strong>${esc(baseOpts.niveauRedaction)}</strong> · Style : <strong>${esc(baseOpts.styleTexte)}</strong>). L'<strong>Avis du Chef de Centre</strong> reste strictement intact (facultatif).${mInfo}${cloudHint}`);
         } catch (err) {
             showFeedback('critique', 'Erreur lors de la génération IA', esc(err.message || err));
@@ -571,22 +588,33 @@
         const opts = getWritingOptions();
         const btn = document.getElementById('ac-btn-improve-manual');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Amélioration...'; }
+        const t0 = Date.now();
 
         try {
             pushUndoSnapshot(indices, 'Amélioration saisie manuelle');
-            let count = 0;
-            for (const idx of indices) {
+            const fcImproveDirective = 'Élève nettement le niveau rédactionnel en style Contrôle Permanent / Audit Interne Senior (IIA/FRAP), sans jamais répéter mot pour mot le texte brut, et en préservant strictement l\'Avis du Chef de Centre.';
+            const mergedOpts = Object.assign({}, opts, {
+                cloudDirective: fcImproveDirective
+            });
+            const outcomes = await Promise.all(indices.map(async (idx) => {
                 const snap = buildVirtualRecordFromPC(idx);
-                if (!snap.description && !snap.recommandation) continue;
-                const res = await IA.ameliorerSaisieManuelle(snap, opts);
+                if (!snap.description && !snap.recommandation) return { idx, res: null };
+                const res = await IA.ameliorerSaisieManuelle(snap, mergedOpts);
+                return { idx, res };
+            }));
+
+            let count = 0;
+            for (const { idx, res } of outcomes) {
+                if (!res) continue;
                 const patch = (res && res.patch) ? res.patch : (res || {});
                 if (applyPatchToPC(idx, patch)) count++;
             }
             persistAndRefreshFC();
+            const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
             if (count === 0) {
                 showFeedback('warning', 'Aucun texte manuel détecté', 'Saisissez au moins un début de Constat ou de Recommandation sur le PC ciblé, ou utilisez « Générer le PC de A à Z » depuis un brouillon.');
             } else {
-                showFeedback('ok', `✨ Saisie manuelle améliorée (${count} PC)`,
+                showFeedback('ok', `✨ Saisie manuelle améliorée (${count} PC · ${elapsedSec} s)`,
                     `Constat et Recommandation reformulés et structurés selon le niveau <strong>${esc(opts.niveauRedaction)}</strong>. L'Avis du Chef de Centre n'a pas été modifié.`);
             }
         } catch (err) {
@@ -607,14 +635,39 @@
         const indices = (cible === 'TOUS_PC') ? pts.map((_, i) => i) : getSelectedPcIndices();
         const iaCible = cible === 'CONSTAT' ? 'ALERTE' : (cible === 'RECOMMANDATION' ? 'RECOMMANDATION' : 'TOUT');
         const opts = getWritingOptions();
+        const rawDraft = (document.getElementById('ac-brouillon-input')?.value || '').trim();
+        const refBtns = Array.from(document.querySelectorAll('.ac-ref-target-btn'));
+        const iterEl = document.getElementById('ac-reformuler-iter');
+        refBtns.forEach(b => { b.disabled = true; });
+        if (iterEl) iterEl.textContent = '⏳ Reformulation IA en cours...';
+        const t0 = Date.now();
 
         try {
             pushUndoSnapshot(indices, `Reformulation (${cible})`);
             reformulerIterCount++;
-            let count = 0;
-            for (const idx of indices) {
+            const fcRefDirective = 'Propose une formulation d\'audit senior nouvelle, fluide et à forte valeur ajoutée (IIA/FRAP), SANS répéter le brouillon ni copier le texte existant. Préserve strictement l\'Avis du Chef de Centre.';
+
+            const outcomes = await Promise.all(indices.map(async (idx) => {
                 const snap = buildVirtualRecordFromPC(idx);
-                const res = await IA.reformulerChampOuFiche(snap, iaCible, opts);
+                const callOpts = Object.assign({}, opts, {
+                    cible: iaCible,
+                    iteration: reformulerIterCount,
+                    brouillon: rawDraft || snap.description || '',
+                    cloudDirective: fcRefDirective
+                });
+                const res = await IA.reformulerChampOuFiche(snap, callOpts);
+                return { idx, res };
+            }));
+
+            let count = 0;
+            let engineUsed = 'MOTEUR_EXPERT_BARID';
+            let engineLabel = '';
+            let fallbackReason = '';
+            for (const { idx, res } of outcomes) {
+                const meta = (res && res._meta) ? res._meta : {};
+                if (meta.moteur) engineUsed = meta.moteur;
+                if (meta.moteurLabel) engineLabel = meta.moteurLabel;
+                if (meta.fallbackReason && !fallbackReason) fallbackReason = meta.fallbackReason;
                 const patch = (res && res.patch) ? res.patch : (res || {});
                 // Filtrer strictement selon la cible demandée
                 const filteredPatch = {};
@@ -629,12 +682,19 @@
                 if (applyPatchToPC(idx, filteredPatch)) count++;
             }
             persistAndRefreshFC();
-            const iterEl = document.getElementById('ac-reformuler-iter');
-            if (iterEl) iterEl.textContent = `Itération #${reformulerIterCount} appliquée (${count} PC)`;
-            showFeedback('ok', `🔄 Reformulation appliquée (Itération #${reformulerIterCount})`,
-                `Cible : <strong>${esc(cible)}</strong> sur ${indices.length > 1 ? indices.length + ' PC' : 'PC #' + (indices[0] + 1)}. Cliquez de nouveau pour explorer une autre formulation ou utilisez <strong>↩ Version précédente</strong>.`);
+            const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
+            const isCloudUsed = String(engineUsed || '').startsWith('HYBRIDE_');
+            if (iterEl) iterEl.textContent = `Itération #${reformulerIterCount} appliquée (${count} PC · ${elapsedSec} s)`;
+            const engineInfo = isCloudUsed
+                ? `<br><span style="color:#059669;font-weight:700;">✨ ${esc(engineLabel || engineUsed)} (${elapsedSec} s)</span>`
+                : (fallbackReason ? `<br><span style="color:#B45309;font-weight:700;">⚠️ Moteur local (${elapsedSec} s) : ${esc(fallbackReason)}</span>` : '');
+            showFeedback('ok', `🔄 Reformulation appliquée (Itération #${reformulerIterCount} · ${elapsedSec} s)`,
+                `Cible : <strong>${esc(cible)}</strong> sur ${indices.length > 1 ? indices.length + ' PC' : 'PC #' + (indices[0] + 1)}. Cliquez de nouveau pour explorer une autre formulation ou utilisez <strong>↩ Version précédente</strong>.${engineInfo}`);
         } catch (err) {
             showFeedback('critique', 'Erreur lors de la reformulation', esc(err.message || err));
+            if (iterEl) iterEl.textContent = 'Erreur reformulation';
+        } finally {
+            refBtns.forEach(b => { b.disabled = false; });
         }
     }
 

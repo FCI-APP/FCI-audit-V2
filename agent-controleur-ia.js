@@ -1002,7 +1002,8 @@
         hybridConfig: Object.assign({}, DEFAULT_HYBRID_CONFIG),
         cloudConfigLoaded: false,
         lastEngineUsed: 'MOTEUR_EXPERT_BARID',
-        styleRotationCounter: 0
+        styleRotationCounter: 0,
+        resolvedGeminiModel: ''
     };
 
     function loadLocalHybridConfig() {
@@ -1019,6 +1020,7 @@
     function saveLocalHybridConfig(cfg) {
         const merged = Object.assign({}, DEFAULT_HYBRID_CONFIG, cfg || {});
         runtimeState.hybridConfig = merged;
+        runtimeState.resolvedGeminiModel = '';
         try {
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem(HYBRID_STORAGE_KEY, JSON.stringify(merged));
@@ -2346,17 +2348,19 @@
         // Si Mode Hybride Cloud actif, demander une reformulation générative guidée par les directives exactes
         if (isCloudModeReady() && !opts.forceLocal) {
             try {
+                const cloudDirText = [String(opts.cloudDirective || '').trim(), directivesText].filter(Boolean).join(' ; ');
                 const sys = [
-                    'Tu es Agent Contrôleur IA (AC), expert senior Contrôle Permanent & Audit à Barid Al-Maghrib (niveau rédactionnel Gemini / Antigravity / ChatGPT).',
-                    `Tâche : repenser, restructurer et élever nettement la qualité du périmètre « ${cible} » (itération n°${iteration}) pour qu'elle soit différente et meilleure que le texte actuel.`,
+                    'Tu es Agent Contrôleur IA (AC), Auditeur Interne & Contrôleur Permanent Senior de Barid Al-Maghrib (standards IIA / COSO / FRAP, niveau rédactionnel de très haut niveau).',
+                    `Tâche : repenser, restructurer et élever radicalement la qualité rédactionnelle du périmètre « ${cible} » (itération n°${iteration}) afin de produire une version nouvelle, plus incisive, plus rigoureuse et nettement supérieure au texte actuel.`,
+                    'INTERDICTION FORMELLE DE RÉPÉTITION : ne recopie et ne paraphrase JAMAIS les notes brutes du brouillon ni les formulations faibles du texte précédent. Transforme chaque fait brut en analyse professionnelle de contrôle permanent (fait objectivé, écart au référentiel, portée opérationnelle/financière, et plan d\'action SMART avec responsable, délai impératif et preuve documentaire attendue).',
                     `Niveau demandé : ${level}. Style : ${candidate._meta.styleLabel}.`,
-                    directivesText ? `Propositions validées à intégrer de façon fluide et structurée (JAMAIS de copier-coller brut) : ${directivesText}.` : 'Améliore la précision métier, la clarté, la structuration et l\'impact Direction Générale.',
-                    'RÈGLE ABSOLUE : ne génère JAMAIS avisResponsable. Réponds UNIQUEMENT en JSON valide avec les clés pertinentes parmi : objet, description, niveauRisque, risqueIdentifie, recommandation.'
+                    cloudDirText ? `Directives & contexte métier à intégrer de façon fluide (sans copier-coller) : ${cloudDirText}.` : 'Renforce la précision métier, la clarté managériale et l\'impact Direction Générale.',
+                    'RÈGLE ABSOLUE : ne génère JAMAIS avisResponsable. Réponds UNIQUEMENT en JSON valide (sans markdown) avec les clés pertinentes parmi : objet, description, niveauRisque, risqueIdentifie, recommandation.'
                 ].join(' ');
                 const usr = [
                     `Processus : ${primary.processus}. Centre : ${f.centreConcerne || candidate.centreConcerne}.`,
-                    `Textes actuels — Objet: ${f.objet || ''} | Alerte: ${f.description || ''} | Risque: ${f.risqueIdentifie || ''} | Recommandation: ${f.recommandation || ''}`,
-                    sourceSeed ? `Faits source : ${sourceSeed}` : ''
+                    `Texte actuel à dépasser — Objet: ${f.objet || ''} | Constat: ${f.description || ''} | Risque: ${f.risqueIdentifie || ''} | Recommandation: ${f.recommandation || ''}`,
+                    sourceSeed ? `Données factuelles sources (à transformer en rédaction d'audit senior, SANS répétition) : ${sourceSeed}` : ''
                 ].join('\n');
                 const cloudRes = await callCloudLLM(sys, usr);
                 const parsed = parseJsonRobust(cloudRes.text);
@@ -2737,7 +2741,7 @@
         const provider = String(cfg.provider || 'GEMINI').toUpperCase();
         const temp = Number(cfg.temperature ?? 0.35);
         const isQuickTest = Boolean(cfg._isTest);
-        const reqTimeout = isQuickTest ? 14000 : 40000;
+        const reqTimeout = isQuickTest ? 9000 : 15000;
 
         if (provider === 'OPENAI' || provider === 'GROQ') {
             const isGroq = provider === 'GROQ';
@@ -2751,6 +2755,7 @@
                 body: JSON.stringify({
                     model,
                     temperature: temp,
+                    max_tokens: isQuickTest ? 128 : 1200,
                     response_format: { type: 'json_object' },
                     messages: [
                         { role: 'system', content: promptSystem },
@@ -2769,20 +2774,28 @@
         }
 
         // GOOGLE GEMINI — compatible clés AQ. et AIza... (en-tête officiel x-goog-api-key)
-        // Important (doc Google 2026) : NE PAS envoyer temperature sur Gemini 3.x / 4.x !
-        const requestedModel = (cfg.model || 'gemini-3.5-flash-lite').trim().replace(/^models\//, '');
+        // Cache du modèle rapide déjà validé pour éviter toute latence de redécouverte
+        const requestedModel = (!overrideConfig && runtimeState.resolvedGeminiModel)
+            ? runtimeState.resolvedGeminiModel
+            : (cfg.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
         const triedModels = new Set();
         const errorLog = [];
 
-        const tryGeminiModel = async (modelName) => {
+        const tryGeminiModel = async (modelName, disableThinking = true) => {
             const cleanModel = String(modelName || '').replace(/^models\//, '').trim();
-            if (!cleanModel || triedModels.has(cleanModel)) return null;
-            triedModels.add(cleanModel);
+            if (!cleanModel || triedModels.has(cleanModel + (disableThinking ? ':fast' : ':std'))) return null;
+            triedModels.add(cleanModel + (disableThinking ? ':fast' : ':std'));
 
             const isGen3Or4 = /^gemini-(?:3|4)/i.test(cleanModel);
-            const genConfig = { responseMimeType: 'application/json' };
+            const isThinkingCapable = /^gemini-(?:2\.5|3|4)/i.test(cleanModel) && /flash/i.test(cleanModel);
+            const genConfig = {
+                responseMimeType: 'application/json',
+                maxOutputTokens: isQuickTest ? 128 : 1200
+            };
             if (!isGen3Or4) genConfig.temperature = temp;
-            if (isQuickTest) genConfig.maxOutputTokens = 256;
+            if (disableThinking && isThinkingCapable) {
+                genConfig.thinkingConfig = { thinkingBudget: 0 };
+            }
 
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
             let res;
@@ -2809,6 +2822,9 @@
                 try { const eb = await res.json(); detail = eb && eb.error && eb.error.message ? ` — ${eb.error.message}` : ''; } catch (e) {}
                 throw new Error(`Clé API Gemini refusée (HTTP ${res.status}${detail})`);
             }
+            if (res.status === 400 && disableThinking && isThinkingCapable) {
+                return tryGeminiModel(cleanModel, false);
+            }
             if (!res.ok) {
                 let detail = '';
                 try { const eb = await res.json(); detail = eb && eb.error && eb.error.message ? ` (${eb.error.message})` : ''; } catch (e) {}
@@ -2823,20 +2839,21 @@
                 errorLog.push(`${cleanModel}: réponse vide`);
                 return null;
             }
+            runtimeState.resolvedGeminiModel = cleanModel;
             return { provider: 'GEMINI', model: cleanModel, text: content };
         };
 
-        // 1. Essayer immédiatement le modèle configuré (1 seul appel rapide)
-        const firstTry = await tryGeminiModel(requestedModel);
+        // 1. Essayer immédiatement le modèle configuré/caché (1 seul appel rapide)
+        const firstTry = await tryGeminiModel(requestedModel, true);
         if (firstTry) return firstTry;
 
-        // 2. Si le modèle demandé échoue, découvrir les modèles actifs de cette clé via GET /v1beta/models
-        const fallbackList = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'];
+        // 2. Si le modèle demandé échoue, découvrir rapidement les modèles actifs via GET /v1beta/models
+        const fallbackList = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.5-flash-lite'];
         try {
             const listRes = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
                 method: 'GET',
                 headers: { 'x-goog-api-key': apiKey }
-            }, 8000, 'liste des modèles Gemini');
+            }, 4500, 'liste des modèles Gemini');
             if (listRes.ok) {
                 const listData = await listRes.json();
                 const liveModels = ((listData && listData.models) || [])
@@ -2844,7 +2861,7 @@
                     .map((m) => String(m.name || '').replace(/^models\//, ''))
                     .filter((n) => /^gemini-/i.test(n) && !/(embedding|tts|image|live|transcribe|robotics|computer-use)/i.test(n));
                 liveModels.sort((a, b) => {
-                    const score = (x) => (/flash-lite/i.test(x) ? 15 : /flash|hydrogen|argon/i.test(x) ? 10 : 0) + (/\b4\b|3\.8|3\.6|3\.5/.test(x) ? 5 : 0);
+                    const score = (x) => (/flash-lite/i.test(x) ? 18 : /2\.5-flash|2\.0-flash/i.test(x) ? 14 : /flash/i.test(x) ? 10 : 0);
                     return score(b) - score(a);
                 });
                 liveModels.slice(0, 3).forEach((m) => {
@@ -2859,12 +2876,12 @@
             if (discErr && /refusée/i.test(discErr.message)) throw discErr;
         }
 
-        // 3. Essayer jusqu'à 3 modèles de secours distincts
-        let triesLeft = 3;
+        // 3. Essayer jusqu'à 2 modèles de secours distincts (rapide)
+        let triesLeft = 2;
         for (let i = 0; i < fallbackList.length && triesLeft > 0; i++) {
-            if (triedModels.has(fallbackList[i])) continue;
+            if (triedModels.has(fallbackList[i] + ':fast')) continue;
             triesLeft--;
-            const okRes = await tryGeminiModel(fallbackList[i]);
+            const okRes = await tryGeminiModel(fallbackList[i], true);
             if (okRes) return okRes;
         }
 
@@ -2882,30 +2899,30 @@
         }
 
         const level = baseExpert._meta.niveauRedaction;
-        const directivesText = String(opts.directives || '').trim();
+        const directivesText = [String(opts.cloudDirective || '').trim(), String(opts.directives || '').trim()].filter(Boolean).join(' ; ');
         const levelDirective = level === 'SYNTHETIQUE'
-            ? 'Niveau SYNTHÉTIQUE (concis, 1 à 2 phrases directes et percutantes par champ).'
+            ? 'Niveau SYNTHÉTIQUE EXÉCUTIF (2 à 3 phrases denses, précises et percutantes par champ).'
             : level === 'APPROFONDI'
-                ? 'Niveau APPROFONDI EXPERT DIRECTION (très développé, analyse causale, multi-axes, structuré en étapes court et moyen terme).'
-                : 'Niveau STANDARD OPÉRATIONNEL (professionnel, précis, chiffré, fluide et structuré).';
+                ? 'Niveau APPROFONDI EXPERT DIRECTION (analyse causale approfondie, référence aux contrôles internes, plan d\'action structuré court et moyen terme).'
+                : 'Niveau STANDARD AUDIT SENIOR (rédaction fluide, chiffrée, analytique et directement exploitable en comité de direction).';
 
         try {
             const systemPrompt = [
-                'Tu es Agent Contrôleur IA (AC), expert senior en Contrôle Permanent, Audit Interne et Gestion des Risques à Barid Al-Maghrib (Direction Contrôle Générale).',
-                'Tu réfléchis et rédiges avec le niveau d\'intelligence, de structure et de fluidité de Gemini / Antigravity / ChatGPT.',
-                'IMPORTANT LANGUES : le brouillon peut être saisi ou dicté en français, en darija marocaine (écriture arabe ou latine), en arabe ou en mélange darija/français ; tu dois tout comprendre fidèlement et rédiger intégralement la fiche officielle en français professionnel institutionnel Barid Al-Maghrib.',
+                'Tu es Agent Contrôleur IA (AC), Auditeur Senior / Contrôleur Permanent de très haut niveau à Barid Al-Maghrib (Direction Contrôle Générale — Division Contrôle Permanent).',
+                'EXIGENCE DE QUALITÉ SUPRÊME : rédige avec le niveau d\'intelligence, de clarté et de rigueur d\'un rapport d\'audit IIA / COSO / FRAP (niveau Gemini / ChatGPT expert).',
+                'INTERDICTION FORMELLE DE RÉPÉTITION : ne recopie JAMAIS mot à mot et ne paraphrase pas servilement les notes brutes ou la dictée du contrôleur. Tu dois ANALYSER, RESTRUCTURER et ÉLEVER les faits terrain en un constat d\'audit professionnel (constatation factuelle chiffrée + écart au référentiel + cause probable + enjeu/impact opérationnel ou financier).',
+                'POUR LA RECOMMANDATION : rédige un véritable plan d\'action SMART de niveau Direction (mesure corrective immédiate + verrouillage préventif durable + pilote responsable + preuve probante de régularisation attendue + délai cible précis), sans jamais répéter le constat.',
+                'LANGUES : le brouillon peut être en français, darija marocaine (arabe ou latin), arabe ou mélange ; comprends tout fidèlement et rédige intégralement en français institutionnel soutenu.',
                 levelDirective,
                 `Style & format demandés : ${baseExpert._meta.styleLabel}.`,
-                directivesText ? `PROPOSITIONS VALIDÉES PAR LE CONTRÔLEUR À INTÉGRER NATURELLEMENT (NE JAMAIS FAIRE DE COPIER-COLLER BRUT — tisse-les harmonieusement dans la structure des bons champs) : ${directivesText}.` : '',
-                'Adapte ton vocabulaire métier au processus détecté (Finance/Caisse, Transport/Acheminement, Traitement/Amana, Sécurité, Guichet, Valeurs fiduciaires, SI, Gouvernance).',
-                'RÈGLE ABSOLUE : ne génère JAMAIS le champ avisResponsable (strictement réservé à la saisie du chef de centre).',
-                'Produis UNIQUEMENT un objet JSON valide avec les clés :',
-                'objet, description, niveauRisque (FAIBLE|MOYEN|ELEVE|CRITIQUE), risqueIdentifie, recommandation (SMART avec pilote, preuves et délai précis), etatAlerte (NON_CLOTUREE|EN_COURS|CLOTUREE).'
+                directivesText ? `CONSIGNES MÉTIER SPÉCIFIQUES À INTÉGRER HARMONIEUSEMENT : ${directivesText}.` : '',
+                'RÈGLE ABSOLUE : ne génère JAMAIS le champ avisResponsable (strictement réservé au chef de centre).',
+                'Réponds UNIQUEMENT en JSON valide avec les clés : objet, description, niveauRisque (FAIBLE|MOYEN|ELEVE|CRITIQUE), risqueIdentifie, recommandation, etatAlerte (NON_CLOTUREE|EN_COURS|CLOTUREE).'
             ].filter(Boolean).join(' ');
 
             const userPrompt = [
-                `Processus identifié : ${baseExpert._meta.processus}. Date : ${baseExpert.dateAlerte}. Région : ${baseExpert.regionConcernee || 'Non précisée'}. Centre : ${baseExpert.centreConcerne || 'Non précisé'}.`,
-                'Brouillon du contrôleur :',
+                `Processus : ${opts.processusForce || baseExpert._meta.processus}. Date : ${baseExpert.dateAlerte}. Région : ${baseExpert.regionConcernee || 'Non précisée'}. Centre : ${baseExpert.centreConcerne || 'Non précisé'}.`,
+                'Notes brutes / dictée terrain du contrôleur (à transformer en analyse d\'audit de haut niveau, SANS les répéter textuellement) :',
                 brouillonText
             ].join('\n');
 
