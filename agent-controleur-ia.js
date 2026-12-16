@@ -2934,8 +2934,11 @@
                 levelDirective,
                 `Style & format demandés : ${baseExpert._meta.styleLabel}.`,
                 directivesText ? `CONSIGNES MÉTIER SPÉCIFIQUES À INTÉGRER HARMONIEUSEMENT : ${directivesText}.` : '',
+                opts.isFicheControle ? 'EXTRACTION CHIFFRÉE FC OBLIGATOIRE : si le brouillon ou la dictée (français, darija ou arabe, même en toutes lettres ou avec erreurs vocales comme "chaos" pour KO) mentionne des chiffres de contrôle, extrais-les exactement dans les clés entières population, echantillon, nombreOk, nombreKo (ou null si non mentionné).' : '',
                 'RÈGLE ABSOLUE : ne génère JAMAIS le champ avisResponsable (strictement réservé au chef de centre).',
-                'Réponds UNIQUEMENT en JSON valide avec les clés : objet, description, niveauRisque (FAIBLE|MOYEN|ELEVE|CRITIQUE), risqueIdentifie, recommandation, etatAlerte (NON_CLOTUREE|EN_COURS|CLOTUREE).'
+                opts.isFicheControle
+                    ? 'Réponds UNIQUEMENT en JSON valide avec les clés : objet, description, niveauRisque (FAIBLE|MOYEN|ELEVE|CRITIQUE), risqueIdentifie, recommandation, etatAlerte (NON_CLOTUREE|EN_COURS|CLOTUREE), population (entier ou null), echantillon (entier ou null), nombreOk (entier ou null), nombreKo (entier ou null).'
+                    : 'Réponds UNIQUEMENT en JSON valide avec les clés : objet, description, niveauRisque (FAIBLE|MOYEN|ELEVE|CRITIQUE), risqueIdentifie, recommandation, etatAlerte (NON_CLOTUREE|EN_COURS|CLOTUREE).'
             ].filter(Boolean).join(' ');
 
             const userPrompt = [
@@ -2950,6 +2953,17 @@
 
             const validEtats = new Set(['NON_CLOTUREE', 'EN_COURS', 'CLOTUREE']);
             const validRisques = new Set(['FAIBLE', 'MOYEN', 'ELEVE', 'CRITIQUE']);
+            const parseOptInt = (v) => {
+                if (v === null || v === undefined || v === '') return null;
+                const n = parseInt(String(v).replace(/[^\d-]/g, ''), 10);
+                return (!isNaN(n) && n >= 0) ? n : null;
+            };
+            const fcMetrics = opts.isFicheControle ? {
+                population: parseOptInt(parsed.population),
+                echantillon: parseOptInt(parsed.echantillon),
+                nombreOk: parseOptInt(parsed.nombreOk),
+                nombreKo: parseOptInt(parsed.nombreKo)
+            } : null;
 
             const merged = Object.assign({}, baseExpert, {
                 objet: parsed.objet ? String(parsed.objet).trim() : baseExpert.objet,
@@ -2959,6 +2973,7 @@
                 recommandation: parsed.recommandation ? String(parsed.recommandation).trim() : baseExpert.recommandation,
                 etatAlerte: validEtats.has(parsed.etatAlerte) ? parsed.etatAlerte : baseExpert.etatAlerte,
                 avisResponsable: '',
+                fcMetrics,
                 _meta: Object.assign({}, baseExpert._meta, {
                     moteur: `HYBRIDE_${cloudRes.provider}`,
                     moteurLabel: `IA Générative Active (${cloudRes.provider} · ${cloudRes.model}) + Référentiel Barid`,

@@ -186,48 +186,47 @@
         `;
     }
 
-    /**
-     * Extrait les chiffres POP / ECH / OK / KO éventuellement mentionnés dans un brouillon ou dictée vocale.
-     * Si un seul élément (OK ou KO) est saisi, utilise l'ECH / POP déjà renseigné dans la carte PC pour déduire l'autre valeur et le TC (%).
-     */
-    function extraireChiffresFC(texte, existingEval = null) {
-        const s = String(texte || '').trim();
+    function normaliserNombresDictee(texte) {
+        let s = String(texte || '');
+        // Convertir chiffres arabes orientaux ٠-٩ en 0-9
+        s = s.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660));
+        // Normaliser variantes vocales fréquentes de KO / OK
+        s = s.replace(/\bk\s*[\.\-\s]\s*o\b/gi, 'KO')
+             .replace(/\b(?:chaos|cao|khao|cas\s+o)\b/gi, 'KO')
+             .replace(/\bo\s*[\.\-\s]\s*k\b/gi, 'OK')
+             .replace(/\b(?:okay|okey)\b/gi, 'OK');
+        // Convertir les nombres simples dictés en toutes lettres (français)
+        const wordsMap = {
+            'zéro': '0', 'zero': '0', 'aucun': '0', 'aucune': '0',
+            'un': '1', 'une': '1', 'deux': '2', 'trois': '3', 'quatre': '4',
+            'cinq': '5', 'six': '6', 'sept': '7', 'huit': '8', 'neuf': '9',
+            'dix': '10', 'onze': '11', 'douze': '12', 'treize': '13', 'quatorze': '14',
+            'quinze': '15', 'seize': '16', 'dix-sept': '17', 'dix-huit': '18', 'dix-neuf': '19',
+            'vingt': '20', 'trente': '30', 'quarante': '40', 'cinquante': '50',
+            'soixante': '60', 'soixante-dix': '70', 'quatre-vingt': '80', 'quatre-vingts': '80',
+            'quatre-vingt-dix': '90', 'cent': '100', 'mille': '1000'
+        };
+        // Remplacer uniquement dans les contextes numériques (proches de pop/ech/ok/ko/dossiers/anomalies/conformes/sur/égal/de)
+        // Note: en JS, \b ne fonctionne pas devant les lettres accentuées (é, à) -> utiliser (?<![a-zA-ZÀ-ÿ0-9_])
+        const keysPattern = Object.keys(wordsMap).sort((a, b) => b.length - a.length).join('|');
+        const ctxAfter = new RegExp(`((?:^|[^a-zA-ZÀ-ÿ0-9_])(?:pop(?:ulation)?|ech(?:antillon)?|[eé]chantillons?|ok|ko|conformes?|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?|sur|est\\s+de|[eé]gale?\\s*[aà]?|nombre\\s+de)(?![a-zA-ZÀ-ÿ0-9_])[^\\d\\n]{0,18}?)(?<![a-zA-ZÀ-ÿ0-9_])(${keysPattern})(?![a-zA-ZÀ-ÿ0-9_])`, 'gi');
+        s = s.replace(ctxAfter, (_, pre, w) => `${pre}${wordsMap[w.toLowerCase()] || w}`);
+        const ctxBefore = new RegExp(`(?<![a-zA-ZÀ-ÿ0-9_])(${keysPattern})(\\s+(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|ok\\b|ko\\b|conformes?|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?))`, 'gi');
+        s = s.replace(ctxBefore, (_, w, post) => `${wordsMap[w.toLowerCase()] || w}${post}`);
+        return s;
+    }
+
+    function completerMetriquesFC(rawMetrics, existingEval = null) {
+        if (!rawMetrics || typeof rawMetrics !== 'object') return null;
         const ev = (existingEval && typeof existingEval === 'object') ? existingEval : {};
         const cardPop = parseInt(ev.population, 10) || 0;
         const cardEch = parseInt(ev.echantillon, 10) || 0;
 
-        const findNum = (regexList) => {
-            for (const rx of regexList) {
-                const m = s.match(rx);
-                if (m && m[1] !== undefined) {
-                    const n = parseInt(String(m[1]).replace(/\s+/g, ''), 10);
-                    if (!isNaN(n) && n >= 0) return n;
-                }
-            }
-            return null;
-        };
-
-        const pop = findNum([
-            /\b(?:pop(?:ulation)?)\s*[:=de\s]{1,4}(\d+)/i,
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:au\s+total|en\s+population)/i
-        ]);
-        const ech = findNum([
-            /\b(?:ech(?:antillon)?|[eé]chantillon)\s*[:=de\s]{1,4}(\d+)/i,
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?)/i
-        ]);
-        let ok = findNum([
-            /\b(?:ok|conformes?)\s*[:=de\s]{1,4}(\d+)/i,
-            /(\d+)\s*(?:conformes?|ok\b)/i
-        ]);
-        let ko = findNum([
-            /\b(?:ko|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)\s*[:=de\s]{1,4}(\d+)/i,
-            /(\d+)\s*(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
-        ]);
-
-        // Expressions courtes « RAS », « 100% ok », « tout conforme »
-        if (ok === null && ko === null && /\b(ras|aucune?\s+anomalie|tout\s+(?:est\s+)?(?:ok|conforme)|100\s*%\s*(?:ok|conforme)?)\b/i.test(s)) {
-            ko = 0;
-        }
+        const cleanInt = (v) => (v !== null && v !== undefined && v !== '' && !isNaN(parseInt(v, 10)) && parseInt(v, 10) >= 0) ? parseInt(v, 10) : null;
+        const pop = cleanInt(rawMetrics.population);
+        const ech = cleanInt(rawMetrics.echantillon);
+        const ok = cleanInt(rawMetrics.nombreOk);
+        const ko = cleanInt(rawMetrics.nombreKo);
 
         if (pop === null && ech === null && ok === null && ko === null) return null;
 
@@ -246,6 +245,52 @@
 
         const tc = (fEch && fEch > 0 && fOk !== null) ? ((fOk / fEch) * 100).toFixed(2) : null;
         return { population: fPop, echantillon: fEch, nombreOk: fOk, nombreKo: fKo, tauxConformite: tc };
+    }
+
+    /**
+     * Extrait les chiffres POP / ECH / OK / KO éventuellement mentionnés dans un brouillon ou dictée vocale.
+     * Si un seul élément (OK ou KO) est saisi, utilise l'ECH / POP déjà renseigné dans la carte PC pour déduire l'autre valeur et le TC (%).
+     */
+    function extraireChiffresFC(texte, existingEval = null) {
+        const s = normaliserNombresDictee(texte).trim();
+        if (!s) return null;
+
+        const findNum = (regexList) => {
+            for (const rx of regexList) {
+                const m = s.match(rx);
+                if (m && m[1] !== undefined) {
+                    const n = parseInt(String(m[1]).replace(/\s+/g, ''), 10);
+                    if (!isNaN(n) && n >= 0) return n;
+                }
+            }
+            return null;
+        };
+
+        const sep = `(?:\\s*(?:[:=,\\-]|est\\s+de|est|[eé]gale?\\s*[aà]?|de|d'|du|[aà])\\s*|\\s+)`;
+        const pop = findNum([
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:pop(?:ulation)?(?:\\s+totale)?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:au\s+total|en\s+population|global(?:e|ement)?)/i
+        ]);
+        const ech = findNum([
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:ech(?:antillon)?|[eé]chantillons?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?|[eé]chantillonn[eé]s?)/i,
+            /(?:^|[^a-zA-ZÀ-ÿ0-9_])sur\s+(?:un\s+[eé]chantillon\s+de\s+)?(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|cas)?(?![a-zA-ZÀ-ÿ0-9_])/i
+        ]);
+        let ok = findNum([
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ok|conformes?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:conformes?|ok\b)/i
+        ]);
+        let ko = findNum([
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ko|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
+        ]);
+
+        // Expressions courtes « RAS », « 100% ok », « tout conforme »
+        if (ok === null && ko === null && /\b(ras|aucune?\s+anomalie|tout\s+(?:est\s+)?(?:ok|conforme)|100\s*%\s*(?:ok|conforme)?)\b/i.test(s)) {
+            ko = 0;
+        }
+
+        return completerMetriquesFC({ population: pop, echantillon: ech, nombreOk: ok, nombreKo: ko }, existingEval);
     }
 
     function buildVirtualRecordFromPC(idx) {
@@ -348,11 +393,27 @@
             if (metricsOverride.nombreOk !== null && metricsOverride.nombreOk !== undefined) {
                 p.eval.nombreOk = metricsOverride.nombreOk; changed = true;
             }
-            if (metricsOverride.echantillon > 0) {
-                if (p.eval.nombreOk > p.eval.echantillon) p.eval.nombreOk = p.eval.echantillon;
-                p.eval.nombreKo = Math.max(0, p.eval.echantillon - p.eval.nombreOk);
-                p.eval.tauxConformite = ((p.eval.nombreOk / p.eval.echantillon) * 100).toFixed(2);
+            if (metricsOverride.nombreKo !== null && metricsOverride.nombreKo !== undefined) {
+                p.eval.nombreKo = metricsOverride.nombreKo; changed = true;
+            }
+            const curEch = parseInt(p.eval.echantillon, 10) || 0;
+            const curOk = parseInt(p.eval.nombreOk, 10) || 0;
+            const curKo = parseInt(p.eval.nombreKo, 10) || 0;
+            if (curEch > 0) {
+                const effOk = Math.min(curEch, Math.max(0, curOk));
+                p.eval.nombreOk = effOk;
+                p.eval.nombreKo = Math.max(0, curEch - effOk);
+                if (!p.eval.population || parseInt(p.eval.population, 10) < curEch) p.eval.population = curEch;
+                p.eval.tauxConformite = ((p.eval.nombreOk / curEch) * 100).toFixed(2);
                 if (p.eval.nombreKo === 0) p.eval.statutConstat = 'CLOTURE';
+                else if (!p.eval.statutConstat || p.eval.statutConstat === 'CLOTURE') p.eval.statutConstat = 'EN_COURS';
+                changed = true;
+            } else if (curOk > 0 || curKo > 0) {
+                const sumEch = curOk + curKo;
+                p.eval.echantillon = sumEch;
+                if (!p.eval.population || parseInt(p.eval.population, 10) < sumEch) p.eval.population = sumEch;
+                p.eval.tauxConformite = sumEch > 0 ? ((curOk / sumEch) * 100).toFixed(2) : '0.00';
+                if (curKo === 0) p.eval.statutConstat = 'CLOTURE';
                 else if (!p.eval.statutConstat || p.eval.statutConstat === 'CLOTURE') p.eval.statutConstat = 'EN_COURS';
                 changed = true;
             }
@@ -521,7 +582,7 @@
 
             const tasks = indices.map(async (idx) => {
                 const metricsParsed = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
-                if (indices.length === 1 && metricsParsed) {
+                if (metricsParsed && (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0))) {
                     lastMetricsParsed = metricsParsed;
                     applyPatchToPC(idx, null, metricsParsed);
                 }
@@ -536,23 +597,38 @@
                 const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
                 const fcDirective = `Rédige comme un Auditeur Interne & Contrôleur Permanent Senior de Barid Al-Maghrib (standards IIA / COSO / FRAP, niveau Direction Générale). INTERDICTION FORMELLE DE RÉPÉTER OU PARAPHRASER LE BROUILLON : élève chaque note brute en une analyse d'audit professionnelle approfondie (fait objectivé, écart au référentiel, cause racine probable, exposition au risque). Intègre avec élégance les indicateurs POP=${rec.population || '--'}, ECH=${rec.echantillon || '--'}, OK=${rec.nombreOk || '--'}, KO=${rec.nombreKo || '--'}, TC=${rec.tauxConformite || '--'}% dans le Constat et formule une Recommandation SMART complète (mesure immédiate, action préventive structurelle, responsable, délai impératif, justificatif probant de clôture). Ne renseigne JAMAIS l'avis du chef de centre.`;
                 const opts = Object.assign({}, baseOpts, {
+                    isFicheControle: true,
                     cloudDirective: fcDirective,
                     processusForce: rec.processus || ''
                 });
 
                 const result = await IA.genererFicheDepuisBrouillon(enrichedDraft, opts);
-                return { idx, result };
+                return { idx, result, localMetrics: metricsParsed };
             });
 
             const outcomes = await Promise.all(tasks);
-            for (const { idx, result } of outcomes) {
+            for (const { idx, result, localMetrics } of outcomes) {
                 const meta = (result && result._meta) ? result._meta : {};
                 if (meta.moteur) engineUsed = meta.moteur;
                 else if (result && result.engine) engineUsed = result.engine;
                 if (meta.moteurLabel) engineLabel = meta.moteurLabel;
                 if (meta.fallbackReason && !fallbackReason) fallbackReason = meta.fallbackReason;
+
+                // Si le moteur Cloud a extrait des chiffres (ex: dictée vocale Darija / en toutes lettres) non captés localement, les appliquer !
+                let cloudMetricsToApply = null;
+                if (result && result.fcMetrics && (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0))) {
+                    const mergedRaw = {
+                        population: (localMetrics && localMetrics.population !== null) ? localMetrics.population : result.fcMetrics.population,
+                        echantillon: (localMetrics && localMetrics.echantillon !== null) ? localMetrics.echantillon : result.fcMetrics.echantillon,
+                        nombreOk: (localMetrics && localMetrics.nombreOk !== null) ? localMetrics.nombreOk : result.fcMetrics.nombreOk,
+                        nombreKo: (localMetrics && localMetrics.nombreKo !== null) ? localMetrics.nombreKo : result.fcMetrics.nombreKo
+                    };
+                    cloudMetricsToApply = completerMetriquesFC(mergedRaw, pts[idx] ? pts[idx].eval : null);
+                    if (cloudMetricsToApply) lastMetricsParsed = cloudMetricsToApply;
+                }
+
                 const patch = (result && result.patch) ? result.patch : (result || {});
-                if (applyPatchToPC(idx, patch, null)) updatedCount++;
+                if (applyPatchToPC(idx, patch, cloudMetricsToApply)) updatedCount++;
             }
 
             persistAndRefreshFC();
