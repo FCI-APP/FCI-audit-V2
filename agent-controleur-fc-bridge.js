@@ -1001,6 +1001,7 @@
     async function handleChatValidate() {
         const IA = window.AgentControleurIA;
         const input = document.getElementById('ac-chat-input');
+        const btnVal = document.getElementById('ac-chat-validate');
         const msg = (input?.value || '').trim();
         if (!msg) return;
         const pts = getPoints();
@@ -1021,25 +1022,115 @@
         const iaCible = cibleSel === 'CONSTAT' ? 'ALERTE' : (cibleSel === 'RECOMMANDATION' ? 'RECOMMANDATION' : cibleSel);
         const indices = getSelectedPcIndices();
         const opts = getWritingOptions();
+        const rawDraft = (document.getElementById('ac-brouillon-input')?.value || '').trim();
+        const historyFormatted = chatHistory.map(h => ({ role: h.role, text: h.content }));
+        const chatIter = Math.floor(chatHistory.length / 2) + 1;
+
+        if (btnVal) { btnVal.disabled = true; btnVal.textContent = '⏳ Application...'; }
+        const t0 = Date.now();
 
         try {
             pushUndoSnapshot(indices, `Instruction chat : ${msg.slice(0, 40)}`);
+            const outcomes = await Promise.all(indices.map(async (idx) => {
+                const snap = buildVirtualRecordFromPC(idx);
+                const res = await IA.dialoguerAmeliorationFiche(snap, msg, {
+                    ...opts,
+                    cible: iaCible,
+                    isFicheControle: true,
+                    brouillon: rawDraft || snap.description || '',
+                    activeProposals,
+                    history: historyFormatted,
+                    iteration: chatIter
+                });
+                return { idx, snap, res };
+            }));
+
             let updated = 0;
             let replyText = '';
-            for (const idx of indices) {
-                const snap = buildVirtualRecordFromPC(idx);
-                const res = await IA.dialoguerAmeliorationFiche(snap, msg, { cible: iaCible, ...opts, historique: chatHistory });
-                const patch = (res && res.patch) ? res.patch : {};
-                if (applyPatchToPC(idx, patch)) updated++;
+            const updatedFieldsSet = new Set();
+
+            for (const { idx, snap, res } of outcomes) {
+                const rawPatch = (res && res.patch) ? res.patch : {};
+                const directPatch = {};
+                const newConstat = (rawPatch.constat || rawPatch.description || '').trim();
+                const newReco = (rawPatch.recommandation || '').trim();
+
+                // Appliquer directement et strictement sur le champ ciblé (Constat et/ou Recommandation)
+                if (cibleSel === 'CONSTAT') {
+                    if (newConstat) {
+                        directPatch.description = newConstat;
+                        updatedFieldsSet.add('Constat');
+                    } else if (rawPatch.risqueIdentifie) {
+                        directPatch.description = snap.description
+                            ? `${snap.description}\n${String(rawPatch.risqueIdentifie).trim()}`
+                            : String(rawPatch.risqueIdentifie).trim();
+                        updatedFieldsSet.add('Constat');
+                    }
+                } else if (cibleSel === 'RECOMMANDATION') {
+                    if (newReco) {
+                        directPatch.recommandation = newReco;
+                        updatedFieldsSet.add('Recommandation');
+                    }
+                } else {
+                    if (newConstat) {
+                        directPatch.description = newConstat;
+                        updatedFieldsSet.add('Constat');
+                    }
+                    if (newReco) {
+                        directPatch.recommandation = newReco;
+                        updatedFieldsSet.add('Recommandation');
+                    }
+                    if (!directPatch.description && !directPatch.recommandation && rawPatch.risqueIdentifie) {
+                        directPatch.description = snap.description
+                            ? `${snap.description}\n${String(rawPatch.risqueIdentifie).trim()}`
+                            : String(rawPatch.risqueIdentifie).trim();
+                        updatedFieldsSet.add('Constat');
+                    }
+                }
+
+                if (applyPatchToPC(idx, directPatch)) updated++;
                 if (!replyText && res && (res.reponseAgent || res.reply || res.message)) {
                     replyText = res.reponseAgent || res.reply || res.message;
                 }
             }
+
+            // Sauvegarde + rafraîchissement immédiat du DOM de la Fiche de Contrôle
             persistAndRefreshFC();
+
+            // Mise en évidence visuelle directe des champs Constat / Recommandation mis à jour
+            try {
+                const updatedFields = Array.from(updatedFieldsSet);
+                const firstPcIdx = indices[0];
+                const pcCard = document.querySelector(`[data-pc-index="${firstPcIdx}"], #pc-card-${firstPcIdx}`);
+                const targets = [];
+                if (updatedFields.includes('Constat')) {
+                    document.querySelectorAll(`textarea[id*="constat"], textarea[data-field="constat"]`).forEach(el => targets.push(el));
+                }
+                if (updatedFields.includes('Recommandation')) {
+                    document.querySelectorAll(`textarea[id*="recommandation"], textarea[data-field="recommandation"], textarea[id*="reco"]`).forEach(el => targets.push(el));
+                }
+                targets.forEach(el => {
+                    el.style.transition = 'box-shadow 0.35s ease, background-color 0.35s ease';
+                    el.style.boxShadow = '0 0 0 3px rgba(16,185,129,0.55)';
+                    el.style.backgroundColor = '#ECFDF5';
+                    setTimeout(() => { el.style.boxShadow = ''; el.style.backgroundColor = ''; }, 1800);
+                });
+                if (pcCard && typeof pcCard.scrollIntoView === 'function') {
+                    pcCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            } catch (e) {}
+
+            const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
+            const fieldsLabel = updatedFieldsSet.size > 0 ? Array.from(updatedFieldsSet).join(' + ') : 'Champ ciblé';
+            const pcLabel = indices.length > 1 ? `${updated} PC` : `PC #${indices[0] + 1}`;
             chatHistory.push({ role: 'user', content: msg }, { role: 'agent', content: replyText || 'Modification appliquée.' });
-            appendChatBubble('agent', `${esc(replyText || 'Instruction appliquée avec succès sur la Fiche de Contrôle.')}<br><span style="font-size:0.72rem;color:#059669;font-weight:700;">✔ ${updated} PC mis à jour · Consigne mémorisée · Avis Chef de Centre préservé.</span>`);
+            appendChatBubble('agent', `${esc(replyText || 'Instruction appliquée avec succès sur la Fiche de Contrôle.')}<br><span style="font-size:0.73rem;color:#059669;font-weight:800;">✔ ${esc(fieldsLabel)} mis à jour directement sur ${esc(pcLabel)} (${elapsedSec} s) · Consigne mémorisée · Avis Chef de Centre préservé.</span>`);
+            showFeedback('ok', `✓ Proposition appliquée directement (${esc(fieldsLabel)} · ${elapsedSec} s)`,
+                `La mise à jour a été appliquée directement sur <strong>${esc(fieldsLabel)}</strong> (${esc(pcLabel)}). L'<strong>Avis du Chef de Centre</strong> reste intact.`);
         } catch (err) {
             appendChatBubble('agent', `<span style="color:#991B1B;">Erreur : ${esc(err.message || err)}</span>`);
+        } finally {
+            if (btnVal) { btnVal.disabled = false; btnVal.textContent = '✓ Valider'; }
         }
     }
 

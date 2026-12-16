@@ -2409,7 +2409,8 @@
         const msg = String(messageUtilisateur || '').trim();
         const opts = options || {};
         const f = Object.assign({}, ficheActuelle || {});
-        const cible = detectTargetFromMessage(msg, opts.cible === 'AUTO' ? '' : opts.cible);
+        let cible = detectTargetFromMessage(msg, opts.cible === 'AUTO' ? '' : opts.cible);
+        if (opts.isFicheControle && cible === 'RISQUE') cible = 'ALERTE';
         const iteration = Math.max(1, Number(opts.iteration || 1));
         const activeProposals = Array.isArray(opts.activeProposals) ? opts.activeProposals.filter(Boolean) : [];
         const allProposalsText = Array.from(new Set(activeProposals.concat([msg]))).join(' ; ');
@@ -2430,7 +2431,11 @@
                 const level = resolveWritingLevel(opts.niveauRedaction);
                 const styleKey = opts.styleExpression && opts.styleExpression !== 'AUTO' ? opts.styleExpression : 'AUTO';
                 const recentHist = Array.isArray(opts.history)
-                    ? opts.history.slice(-6).map((h) => `${h.role === 'user' ? 'Contrôleur' : 'AC'}: ${h.text}`).join('\n')
+                    ? opts.history.slice(-6).map((h) => `${h.role === 'user' ? 'Contrôleur' : 'AC'}: ${h.text || h.content || ''}`).join('\n')
+                    : '';
+
+                const fcContextRule = opts.isFicheControle
+                    ? 'CONTEXTE FICHE DE CONTRÔLE (FC) : les deux seuls champs éditables sont `description` (Constat) et `recommandation` (Recommandation). Ne renvoie JAMAIS `cibleAppliquee: "RISQUE"` ; pour toute demande liée au risque ou au constat, utilise `cibleAppliquee: "ALERTE"` et renseigne `description`. Si la cible demandée est `ALERTE`, renseigne OBLIGATOIREMENT `description` ; si elle est `RECOMMANDATION`, renseigne OBLIGATOIREMENT `recommandation` ; si elle est `TOUT`, renseigne OBLIGATOIREMENT `description` ET `recommandation`.'
                     : '';
 
                 const sysPrompt = [
@@ -2439,17 +2444,18 @@
                     'RÈGLE D\'OR ANTI-COPIER-COLLER : NE FAIS JAMAIS de copier-coller littéral de la proposition de l\'utilisateur ni d\'ajout mécanique en fin de phrase ! Comprends son intention métier, repense et RESTRUCTURE harmonieusement le texte ciblé pour intégrer l\'idée de manière fluide, logique, professionnelle et institutionnelle.',
                     `Niveau rédactionnel souhaité : ${level}. Style demandé : ${styleKey}.`,
                     `Périmètre demandé par l'utilisateur : ${opts.cible === 'AUTO' ? `Auto (probablement ${cible})` : opts.cible}.`,
+                    fcContextRule,
                     'RÈGLE ABSOLUE BARID AL-MAGHRIB : ne génère et ne modifie JAMAIS le champ avisResponsable (réservé au chef de centre).',
                     'Si l\'utilisateur demande un indicateur chiffré (ex : taux de conformité) et que les chiffres d\'échantillon existent dans le texte/brouillon, calcule-le exactement ; sinon intègre-le de façon élégante dans la structure de l\'alerte avec un marqueur clair [__ %] et propose-lui dans reponseAgent de te communiquer le chiffre exact.',
                     'Réponds UNIQUEMENT en JSON valide (sans texte hors JSON) avec cette structure exacte :',
                     '{"cibleAppliquee":"ALERTE|RECOMMANDATION|RISQUE|TOUT","objet":"(si modifié ou TOUT)","description":"(si ALERTE ou TOUT)","niveauRisque":"FAIBLE|MOYEN|ELEVE|CRITIQUE (si RISQUE ou TOUT)","risqueIdentifie":"(si RISQUE ou TOUT)","recommandation":"(si RECOMMANDATION ou TOUT)","reponseAgent":"Réponse conversationnelle intelligente, naturelle et structurée expliquant comment tu as intégré sa demande","modifications":["point précis 1","point précis 2"],"suggestionsSuivantes":["proposition 1","proposition 2","proposition 3"]}'
-                ].join(' ');
+                ].filter(Boolean).join(' ');
 
                 const usrPrompt = [
                     `Processus détecté : ${primary.processus} | Centre : ${f.centreConcerne || 'Non précisé'} | Région : ${f.regionConcernee || 'Non précisée'} | Date : ${f.dateAlerte || todayISO()}.`,
                     `État actuel de la fiche :`,
                     `- Objet : ${f.objet || '(vide)'}`,
-                    `- Alerte (Description) : ${f.description || '(vide)'}`,
+                    `- Constat / Alerte (Description) : ${f.description || '(vide)'}`,
                     `- Niveau de risque : ${f.niveauRisque || '(vide)'}`,
                     `- Risque identifié : ${f.risqueIdentifie || '(vide)'}`,
                     `- Recommandation : ${f.recommandation || '(vide)'}`,
@@ -2462,20 +2468,32 @@
                 const cloudRes = await callCloudLLM(sysPrompt, usrPrompt);
                 const parsed = parseJsonRobust(cloudRes.text);
                 if (parsed && typeof parsed === 'object') {
-                    const cloudCible = ['ALERTE', 'RECOMMANDATION', 'RISQUE', 'TOUT'].includes(parsed.cibleAppliquee)
-                        ? parsed.cibleAppliquee
-                        : cible;
+                    const explicitRequested = ['ALERTE', 'RECOMMANDATION', 'RISQUE', 'TOUT'].includes(opts.cible) ? opts.cible : '';
+                    let parsedCible = String(parsed.cibleAppliquee || '').toUpperCase().trim();
+                    if (parsedCible === 'CONSTAT') parsedCible = 'ALERTE';
+                    let cloudCible = explicitRequested
+                        || (['ALERTE', 'RECOMMANDATION', 'RISQUE', 'TOUT'].includes(parsedCible) ? parsedCible : cible);
+                    if (opts.isFicheControle && cloudCible === 'RISQUE') cloudCible = 'ALERTE';
+
                     const validRisques = new Set(['FAIBLE', 'MOYEN', 'ELEVE', 'CRITIQUE']);
                     const cloudPatch = {};
                     const keepAlerte = cloudCible === 'ALERTE' || cloudCible === 'TOUT';
                     const keepRisque = cloudCible === 'RISQUE' || cloudCible === 'TOUT';
                     const keepReco = cloudCible === 'RECOMMANDATION' || cloudCible === 'TOUT';
 
+                    const parsedDesc = parsed.description || parsed.constat || '';
+                    const parsedReco = parsed.recommandation || '';
+
                     if (cloudCible === 'TOUT' && parsed.objet) cloudPatch.objet = String(parsed.objet).trim();
-                    if (keepAlerte && parsed.description) cloudPatch.description = String(parsed.description).trim();
+                    if (keepAlerte && parsedDesc) cloudPatch.description = String(parsedDesc).trim();
                     if (keepRisque && parsed.risqueIdentifie) cloudPatch.risqueIdentifie = String(parsed.risqueIdentifie).trim();
                     if (keepRisque && validRisques.has(parsed.niveauRisque)) cloudPatch.niveauRisque = parsed.niveauRisque;
-                    if (keepReco && parsed.recommandation) cloudPatch.recommandation = String(parsed.recommandation).trim();
+                    if (keepReco && parsedReco) cloudPatch.recommandation = String(parsedReco).trim();
+                    // Sécurité FC : si le LLM a rempli description ou recommandation malgré une cible AUTO ambiguë, ne pas perdre la mise à jour
+                    if (opts.isFicheControle && !cloudPatch.description && !cloudPatch.recommandation) {
+                        if (parsedDesc && cloudCible !== 'RECOMMANDATION') cloudPatch.description = String(parsedDesc).trim();
+                        if (parsedReco && cloudCible !== 'ALERTE') cloudPatch.recommandation = String(parsedReco).trim();
+                    }
                     // Si la fiche était vide au départ (génération depuis brouillon via dialogue), compléter date/centre/région via extracteur local
                     if (!f.description && opts.brouillon) {
                         const localSeed = redigerFicheLocaleDepuisBrouillon(opts.brouillon, opts);
