@@ -5,12 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light only">
     <meta name="supported-color-schemes" content="light">
-    <title>FCI v1.0 - Feuille 5 : Base de Données Centralisée (BDD)</title>
+    <title>FCI v2.0 — Feuille 5 : Base de Données Centralisée (BDD) &amp; Agent Contrôleur IA (AC)</title>
     <!-- Protection de session FCI -->
-    <script src="fci-auth.js?v=20261215-ga1"></script>
+    <script src="fci-auth.js?v=20261215-v2"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Agent Contrôleur IA (AC) — FCI V2 -->
+    <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
+    <script src="agent-controleur-ia.js?v=20261215-v2"></script>
+    <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
 
     <style>
         html, :root, body {
@@ -471,8 +475,40 @@
                 <button type="button" class="btn btn-accent" onclick="exporterExcelBDD()"><i class="fa-solid fa-file-excel"></i> Télécharger fichier Excel</button>
                 <button type="button" class="btn btn-outline" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimer PDF</button>
                 <button type="button" class="btn btn-primary" onclick="exporterBDDAction()"><i class="fa-solid fa-download"></i> Exporter (JSON)</button>
+                <button type="button" class="btn btn-accent" id="ac-bdd-open-studio-top" title="Ouvrir le Centre de rapports et présentation (Word · PDF · PPT)"><i class="fa-solid fa-file-contract"></i> Centre de rapports (Word-PDF-PPT)</button>
             </div>
         </header>
+
+        <!-- PANNEAU AGENT CONTRÔLEUR IA (AC) — BDD FCI V2 (MODÈLE GA V2) -->
+        <section class="ac-panel" id="ac-bdd-panel" style="margin-bottom:18px;" aria-label="Agent Contrôleur IA (AC) — Synthèse BDD">
+            <div class="ac-panel-header">
+                <div class="ac-panel-brand">
+                    <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="Avatar Agent Contrôleur IA (AC)" class="ac-avatar-sm">
+                    <div>
+                        <div class="ac-panel-title">Agent Contrôleur IA (AC) — Synthèse Exécutive &amp; Livrables BDD (FCI V2)</div>
+                        <div class="ac-panel-subtitle">Analyse automatique du périmètre filtré, détection des récurrences multi-années, enrichissement IA Générative et exports Word / PDF / PowerPoint.</div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="ac-engine-pill" id="ac-bdd-engine-badge">Moteur Expert Barid (100 % Intégré)</span>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-bdd-toggle" style="padding:5px 10px;font-size:0.76rem;">Réduire ▲</button>
+                </div>
+            </div>
+            <div class="ac-panel-body" id="ac-bdd-body">
+                <div class="ac-actions-bar" style="margin-top:0;margin-bottom:10px;">
+                    <button type="button" class="ac-btn ac-btn-primary" id="ac-bdd-refresh-synth">📊 Actualiser la Synthèse (Périmètre affiché)</button>
+                    <button type="button" class="ac-btn ac-btn-gold" id="ac-bdd-enrich-ai">🧠 Enrichir par IA Générative</button>
+                    <button type="button" class="ac-btn ac-btn-outline" id="ac-bdd-open-studio">📄 Centre de rapports et présentation (Word-PDF-PPT)</button>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-bdd-export-synth-toggle">📥 Télécharger la synthèse (Word / PDF) ▾</button>
+                </div>
+                <div id="ac-bdd-export-synth-menu" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:8px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">
+                    <button type="button" class="ac-btn ac-btn-word" id="ac-bdd-export-word">📥 Télécharger en Word (.doc)</button>
+                    <button type="button" class="ac-btn ac-btn-pdf" id="ac-bdd-export-pdf">📥 Télécharger en PDF (.pdf)</button>
+                    <span id="ac-bdd-export-status" style="font-size:0.76rem;font-weight:700;color:#003366;"></span>
+                </div>
+                <div id="ac-bdd-synth-content"></div>
+            </div>
+        </section>
 
         <div class="table-card">
             <div class="table-header-bar">
@@ -614,6 +650,7 @@
                     </label>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                    <button type="button" class="btn btn-outline" style="padding:7px 12px; font-size:0.78rem;" onclick="if(window.FCIDatabase && FCIDatabase.configurerGitHubToken){FCIDatabase.configurerGitHubToken(); renderArchives12MoisModal();}"><i class="fa-solid fa-key"></i> Configurer Token GitHub (Archives V2)</button>
                     <button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:0.78rem;" onclick="exporterArchives12MoisJSON()"><i class="fa-solid fa-file-export"></i> Backup JSON 12 mois</button>
                     <button type="button" id="btnInit12MoisSiege" class="btn btn-accent" style="padding:7px 12px; font-size:0.78rem; display:none;" onclick="initialiserDossiers12MoisAction()"><i class="fa-solid fa-folder-plus"></i> Initialiser 12 mois</button>
                 </div>
@@ -627,6 +664,7 @@
     </div>
 
     <script src="fci-db-manager.js?v=20261215-v2"></script>
+    <script src="agent-controleur-bdd-bridge.js?v=20261215-v2"></script>
     <script>
         let filtreDateDebutActif = 'TOUS';
         let filtreDateFinActif = 'TOUS';
@@ -637,6 +675,7 @@
         let filtreStatutActif = 'TOUS';
         let filtreTypeActif = 'TOUS';
         let dernieresLignesAffichees = [];
+        window.getDernieresLignesBDD = function () { return dernieresLignesAffichees; };
 
         const PALETTE_DYNAMIQUE = [
             { bg: '#DBEAFE', text: '#1E40AF' },

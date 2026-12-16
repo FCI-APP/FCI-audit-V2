@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light only">
     <meta name="supported-color-schemes" content="light">
-    <title>FCI v1.0 - Feuille 8 : Gestion des accès &amp; Administration</title>
+    <title>FCI v2.0 — Feuille 8 : Gestion des accès, Administration &amp; Agent Contrôleur IA (AC)</title>
     <!-- Protection stricte Administrateur uniquement (redirection immédiate pour tout non-admin) -->
-    <script src="fci-auth.js?v=20261215-ga1"></script>
+    <script src="fci-auth.js?v=20261215-v2"></script>
     <script src="fci-db-manager.js?v=20261215-v2"></script>
     <!-- SheetJS pour exports Excel (sauvegardes individuelles & fiche confidentielle provisionnement) -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -15,6 +15,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Agent Contrôleur IA (AC) — FCI V2 -->
+    <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
+    <script src="agent-controleur-ia.js?v=20261215-v2"></script>
+    <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
 
     <style>
         html, :root, body {
@@ -696,6 +700,9 @@
             <button type="button" class="admin-tab-btn" data-tab="tabPasswords" id="btnTabPasswords">
                 <i class="fa-solid fa-lock"></i> 4. Gestion des mots de passe
             </button>
+            <button type="button" class="admin-tab-btn" data-tab="tabAgentIA" id="btnTabAgentIA">
+                <i class="fa-solid fa-robot"></i> 5. 🧠 Agent Contrôleur IA (AC)
+            </button>
         </nav>
 
         <!-- ==================== ONGLET 1 : LICENCES & ACCÈS ==================== -->
@@ -1022,6 +1029,73 @@
                     <strong>Sécurité &amp; confidentialité :</strong>
                     aucun mot de passe en clair n'est enregistré dans Firestore, dans le navigateur ni sur GitHub. Seule la date de dernière modification est conservée pour le suivi et le journal d'audit Administrateur.
                 </div>
+            </section>
+        </div>
+
+        <!-- ==================== ONGLET 5 : AGENT CONTRÔLEUR IA (AC) — FCI V2 ==================== -->
+        <div class="admin-tab-panel" id="tabAgentIA">
+            <section class="panel-card" id="acHybridAdminPanel" style="padding:20px;">
+                <div class="ac-panel-header" style="border-radius:10px;margin-bottom:14px;">
+                    <div class="ac-panel-brand">
+                        <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="Avatar Agent Contrôleur IA (AC)" class="ac-avatar-sm">
+                        <div>
+                            <div class="ac-panel-title">Paramétrage Agent Contrôleur IA (AC) — Mode Hybride Cloud (Gemini / ChatGPT / Groq)</div>
+                            <div class="ac-panel-subtitle">Activez une IA générative de haut niveau (style contrôle &amp; audit Barid Al-Maghrib) + la dictée vocale IA Darija/Français sur toutes les feuilles FCI V2.</div>
+                        </div>
+                    </div>
+                    <span class="ac-engine-pill" id="ac-admin-status-pill">Mode Expert Barid (Actif)</span>
+                </div>
+
+                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-left:4px solid #1D4ED8;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:0.82rem;color:#1E3A8A;line-height:1.55;">
+                    <strong>Guide rapide d'activation IA Cloud (recommandé : Google Gemini gratuit) :</strong><br>
+                    1. Créez votre clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#1D4ED8;font-weight:800;">aistudio.google.com/apikey</a> (clé commençant par <code>AIza...</code> ou <code>AQ...</code>).<br>
+                    2. Sélectionnez ci-dessous <strong>Mode Hybride (IA Générative Cloud)</strong>, choisissez le fournisseur (<code>GEMINI</code>, <code>OPENAI</code> ou <code>GROQ</code>) et collez votre clé.<br>
+                    3. Cliquez sur <strong>Tester la connexion IA Cloud</strong> puis sur <strong>Enregistrer &amp; Synchroniser Firestore</strong> (collection <code>fci_v2_ia_config</code>).
+                </div>
+
+                <div class="ac-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:14px;">
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-admin-mode">Mode de fonctionnement de l'Agent IA</label>
+                        <select id="ac-admin-mode" class="ac-input">
+                            <option value="EXPERT_LOCAL">Moteur Expert Barid uniquement (100 % hors-ligne, 0 clé API)</option>
+                            <option value="HYBRID_CLOUD">Mode Hybride — IA Générative Cloud (Gemini / ChatGPT / Groq) + repli auto</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" id="ac-admin-provider-wrap" style="margin-bottom:0;">
+                        <label for="ac-admin-provider">Fournisseur IA Cloud</label>
+                        <select id="ac-admin-provider" class="ac-input">
+                            <option value="GEMINI">Google Gemini (Recommandé — Rédaction + Dictée vocale Darija/FR)</option>
+                            <option value="OPENAI">OpenAI (ChatGPT — gpt-4o-mini / gpt-4o)</option>
+                            <option value="GROQ">Groq Cloud (Llama 3.3 70B — ultra-rapide)</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" id="ac-admin-model-wrap" style="margin-bottom:0;">
+                        <label for="ac-admin-model">Modèle IA</label>
+                        <input type="text" id="ac-admin-model" class="ac-input" value="gemini-3.5-flash-lite" placeholder="gemini-3.5-flash-lite">
+                    </div>
+                    <div class="ac-field" id="ac-admin-key-wrap" style="margin-bottom:0;">
+                        <label for="ac-admin-apikey">Clé API secrète</label>
+                        <div style="display:flex;gap:6px;">
+                            <input type="password" id="ac-admin-apikey" class="ac-input" autocomplete="new-password" placeholder="AIza... / sk-... / gsk_..." style="flex:1;">
+                            <button type="button" id="ac-admin-toggle-key" class="ac-btn ac-btn-ghost" style="padding:6px 10px;font-size:0.76rem;">Voir</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="ac-admin-share-wrap" style="margin-bottom:14px;padding:10px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;font-size:0.82rem;">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:#0F172A;">
+                        <input type="checkbox" id="ac-admin-share" checked>
+                        Partager l'IA Cloud avec tous les contrôleurs actifs (publié de façon sécurisée dans <code>fci_v2_ia_config/runtime</code>)
+                    </label>
+                </div>
+
+                <div class="ac-actions-bar">
+                    <button type="button" id="ac-admin-save" class="ac-btn ac-btn-primary">💾 Enregistrer &amp; Synchroniser Firestore</button>
+                    <button type="button" id="ac-admin-test" class="ac-btn ac-btn-outline">🧪 Tester la connexion IA Cloud</button>
+                    <button type="button" id="ac-admin-reset" class="ac-btn ac-btn-ghost">↩ Revenir au Moteur Expert local (0 clé API)</button>
+                </div>
+
+                <div id="ac-admin-feedback" class="ac-feedback-zone" style="margin-top:12px;"></div>
             </section>
         </div>
     </main>
@@ -2277,6 +2351,160 @@
                 };
                 document.getElementById('btnMobileMenu').addEventListener('click', () => toggleDrawer(!sidebar.classList.contains('mobile-open')));
                 backdrop.addEventListener('click', () => toggleDrawer(false));
+            });
+        })();
+    </script>
+    <script>
+        (function () {
+            'use strict';
+            const IA = window.AgentControleurIA;
+            if (!IA) return;
+            const $ = (id) => document.getElementById(id);
+
+            function defaultModelFor(provider) {
+                const p = String(provider || 'GEMINI').toUpperCase();
+                if (p === 'OPENAI') return 'gpt-4o-mini';
+                if (p === 'GROQ') return 'llama-3.3-70b-versatile';
+                return 'gemini-3.5-flash-lite';
+            }
+
+            function showMsg(kind, text) {
+                const box = $('ac-admin-feedback');
+                if (!box) return;
+                const cls = kind === 'ok' ? 'ac-lvl-ok' : (kind === 'warn' ? 'ac-lvl-warning' : 'ac-lvl-critique');
+                box.innerHTML = `<div class="ac-alert-card ${cls}" style="font-size:0.82rem;font-weight:700;">${String(text || '').replace(/</g, '&lt;')}</div>`;
+            }
+
+            function refreshVisibility() {
+                const modeEl = $('ac-admin-mode');
+                const keyEl = $('ac-admin-apikey');
+                const provEl = $('ac-admin-provider');
+                const modEl = $('ac-admin-model');
+                const pill = $('ac-admin-status-pill');
+                if (!modeEl) return;
+                const isCloud = modeEl.value === 'HYBRID_CLOUD';
+                ['ac-admin-provider-wrap', 'ac-admin-model-wrap', 'ac-admin-key-wrap', 'ac-admin-share-wrap'].forEach((id) => {
+                    const el = $(id);
+                    if (el) el.style.display = isCloud ? '' : 'none';
+                });
+                const testBtn = $('ac-admin-test');
+                if (testBtn) testBtn.style.display = isCloud ? '' : 'none';
+
+                if (pill) {
+                    const ready = isCloud && keyEl && keyEl.value.trim().length >= 10;
+                    if (ready) {
+                        pill.textContent = `IA Hybride Active (${provEl?.value || 'GEMINI'} · ${modEl?.value || ''})`;
+                        pill.style.background = '#ECFDF5';
+                        pill.style.color = '#065F46';
+                        pill.style.borderColor = '#6EE7B7';
+                    } else {
+                        pill.textContent = 'Moteur Expert Barid (Local Actif)';
+                        pill.style.background = '#EFF6FF';
+                        pill.style.color = '#003366';
+                        pill.style.borderColor = '#BFDBFE';
+                    }
+                }
+            }
+
+            function syncUI(cfg) {
+                const c = cfg || IA.getHybridConfig();
+                if ($('ac-admin-mode')) $('ac-admin-mode').value = c.mode === 'HYBRID_CLOUD' ? 'HYBRID_CLOUD' : 'EXPERT_LOCAL';
+                if ($('ac-admin-provider')) $('ac-admin-provider').value = c.provider || 'GEMINI';
+                if ($('ac-admin-model')) $('ac-admin-model').value = c.model || defaultModelFor(c.provider);
+                if ($('ac-admin-apikey')) $('ac-admin-apikey').value = c.apiKey || '';
+                if ($('ac-admin-share')) $('ac-admin-share').checked = c.shareWithCollaborators !== false;
+                refreshVisibility();
+            }
+
+            function readFormCfg() {
+                const isCloud = $('ac-admin-mode')?.value === 'HYBRID_CLOUD';
+                const provider = $('ac-admin-provider')?.value || 'GEMINI';
+                return {
+                    mode: isCloud ? 'HYBRID_CLOUD' : 'EXPERT_LOCAL',
+                    provider,
+                    model: ($('ac-admin-model')?.value || '').trim() || defaultModelFor(provider),
+                    apiKey: isCloud ? ($('ac-admin-apikey')?.value || '').trim() : '',
+                    shareWithCollaborators: isCloud ? Boolean($('ac-admin-share')?.checked) : false
+                };
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                $('ac-admin-mode')?.addEventListener('change', refreshVisibility);
+                $('ac-admin-provider')?.addEventListener('change', () => {
+                    const m = $('ac-admin-model');
+                    if (m) m.value = defaultModelFor($('ac-admin-provider').value);
+                    refreshVisibility();
+                });
+                $('ac-admin-apikey')?.addEventListener('input', refreshVisibility);
+
+                $('ac-admin-toggle-key')?.addEventListener('click', () => {
+                    const k = $('ac-admin-apikey');
+                    const b = $('ac-admin-toggle-key');
+                    if (!k || !b) return;
+                    const show = k.type === 'password';
+                    k.type = show ? 'text' : 'password';
+                    b.textContent = show ? 'Masquer' : 'Voir';
+                });
+
+                $('ac-admin-save')?.addEventListener('click', async () => {
+                    const cfg = readFormCfg();
+                    if (cfg.mode === 'HYBRID_CLOUD' && cfg.apiKey.length < 10) {
+                        showMsg('err', 'Veuillez coller une clé API valide (au moins 10 caractères) avant d\'enregistrer le mode IA Cloud.');
+                        return;
+                    }
+                    const btn = $('ac-admin-save');
+                    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enregistrement...'; }
+                    try {
+                        const res = await IA.saveHybridConfigToCloud(cfg);
+                        refreshVisibility();
+                        showMsg(res && res.savedCloud ? 'ok' : 'warn', (res && res.message) || 'Configuration enregistrée.');
+                    } catch (e) {
+                        showMsg('err', e.message || 'Erreur lors de la sauvegarde.');
+                    } finally {
+                        if (btn) { btn.disabled = false; btn.textContent = '💾 Enregistrer & Synchroniser Firestore'; }
+                    }
+                });
+
+                $('ac-admin-test')?.addEventListener('click', async () => {
+                    const cfg = readFormCfg();
+                    if (cfg.apiKey.length < 10) {
+                        showMsg('err', 'Collez d\'abord votre clé API avant de tester la connexion.');
+                        return;
+                    }
+                    const btn = $('ac-admin-test');
+                    if (btn) { btn.disabled = true; btn.textContent = '⏳ Test en cours...'; }
+                    try {
+                        const res = await IA.testCloudConnection(cfg);
+                        if (res && res.success) {
+                            if (res.model && $('ac-admin-model') && res.model !== $('ac-admin-model').value.trim()) {
+                                $('ac-admin-model').value = res.model;
+                            }
+                            showMsg('ok', `✔ Connexion IA Cloud réussie (${res.provider || cfg.provider} · ${res.model || cfg.model}) ! Cliquez maintenant sur « Enregistrer & Synchroniser Firestore ».`);
+                        } else {
+                            showMsg('err', (res && res.message) || 'Échec du test de connexion IA Cloud.');
+                        }
+                    } catch (e) {
+                        showMsg('err', e.message || 'Erreur réseau lors du test.');
+                    } finally {
+                        if (btn) { btn.disabled = false; btn.textContent = '🧪 Tester la connexion IA Cloud'; }
+                    }
+                });
+
+                $('ac-admin-reset')?.addEventListener('click', async () => {
+                    const expertCfg = { mode: 'EXPERT_LOCAL', provider: 'GEMINI', model: 'gemini-3.5-flash-lite', apiKey: '', shareWithCollaborators: false };
+                    syncUI(expertCfg);
+                    const res = await IA.saveHybridConfigToCloud(expertCfg);
+                    showMsg('ok', (res && res.message) || 'Retour au Moteur Expert Barid local effectué.');
+                });
+
+                syncUI(IA.getHybridConfig());
+                if (typeof IA.loadHybridConfigFromCloud === 'function') {
+                    IA.loadHybridConfigFromCloud().then(syncUI).catch(() => {});
+                }
+
+                if (/#(tabAgentIA|acHybridAdminPanel|ac-admin-ia-panel)/i.test(window.location.hash || '')) {
+                    setTimeout(() => { $('btnTabAgentIA')?.click(); }, 120);
+                }
             });
         })();
     </script>

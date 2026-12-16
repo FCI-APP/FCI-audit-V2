@@ -460,15 +460,9 @@
     function enrichirBrouillonAvecContextePC(brouillon, idx) {
         const rec = buildVirtualRecordFromPC(idx);
         if (!rec) return brouillon;
-        const entete = [
-            `Contexte Fiche de Contrôle (PC #${idx + 1}) :`,
-            `- Processus : ${rec.processus || '--'}`,
-            `- Risque : ${rec.risqueIdentifie || '--'}`,
-            `- Contrôle : ${rec.controle || '--'}`,
-            `- Point de contrôle (PC) : ${rec.pc || '--'}`,
-            `- Indicateurs chiffrés : Population (POP) = ${rec.population}, Échantillon (ECH) = ${rec.echantillon}, Conformes (OK) = ${rec.nombreOk}, Anomalies (KO) = ${rec.nombreKo}, Taux de Conformité (TC) = ${rec.tauxConformite}%`
-        ].join('\n');
-        return `${entete}\n\nNotes terrain du contrôleur :\n${brouillon}`;
+        const cleanDraft = String(brouillon || '').trim();
+        const chiffrage = `POP=${rec.population || 0}, ECH=${rec.echantillon || 0}, OK=${rec.nombreOk || 0}, KO=${rec.nombreKo || 0}, TC=${rec.tauxConformite || '0.00'}%`;
+        return `${cleanDraft}\n[Contexte PC : ${rec.processus || 'Contrôle'} — ${rec.pc || rec.controle || ''} | ${chiffrage}]`;
     }
 
     function construireNotesAutoDepuisMetriquesPC(idx) {
@@ -481,10 +475,10 @@
         const tc = rec.tauxConformite || '0.00';
         const pcTxt = rec.pc || rec.controle || 'le point de contrôle examiné';
         if (ech > 0 && ko === 0) {
-            return `Vérification terrain réalisée sur un échantillon de ${ech} dossier(s) (population : ${pop}) concernant « ${pcTxt} » : conformité totale constatée (${ok}/${ech} conformes, 0 anomalie KO, TC = ${tc}%). Maintenir le dispositif de contrôle interne et les bonnes pratiques en vigueur.`;
+            return `Contrôle terrain sur « ${pcTxt} » : échantillon de ${ech} dossiers sur ${pop} (${ok} conformes, 0 anomalie KO, taux de conformité ${tc}%). Dispositif maîtrisé.`;
         }
         if (ech > 0 && ko > 0) {
-            return `Vérification terrain réalisée sur un échantillon de ${ech} dossier(s) (population : ${pop}) concernant « ${pcTxt} » : ${ko} anomalie(s) non conforme(s) (KO) relevée(s) contre ${ok} dossier(s) conforme(s) (OK), soit un taux de conformité de ${tc}%. Risque associé : ${rec.risqueIdentifie || 'risque opérationnel et de conformité'}.`;
+            return `Contrôle terrain sur « ${pcTxt} » : ${ko} anomalie(s) non conforme(s) (KO) détectée(s) sur un échantillon de ${ech} dossiers (population ${pop}, ${ok} OK, taux de conformité ${tc}%). Risque : ${rec.risqueIdentifie || 'risque opérationnel et de conformité'}.`;
         }
         return `Contrôle terrain portant sur « ${pcTxt} » (Processus : ${rec.processus || '--'}). ${rec.description || ''}`.trim();
     }
@@ -499,7 +493,7 @@
         }
         const rawDraft = (document.getElementById('ac-brouillon-input')?.value || '').trim();
         const indices = getSelectedPcIndices();
-        const opts = getWritingOptions();
+        const baseOpts = getWritingOptions();
 
         const hasCardMetrics = indices.some(i => {
             const ev = pts[i] && pts[i].eval;
@@ -512,40 +506,52 @@
         }
 
         const btn = document.getElementById('ac-btn-generate-all');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ Génération en cours...'; }
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Rédaction IA en cours...'; }
 
         try {
             pushUndoSnapshot(indices, 'Génération IA de A à Z');
             let updatedCount = 0;
             let lastMetricsParsed = null;
+            let engineUsed = 'MOTEUR_EXPERT_BARID';
 
             for (const idx of indices) {
                 const metricsParsed = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
                 if (indices.length === 1 && metricsParsed) {
                     lastMetricsParsed = metricsParsed;
-                    // Appliquer d'abord les chiffres déduits afin que le contexte PC envoyé à l'IA contienne les valeurs exactes POP/ECH/OK/KO/TC
                     applyPatchToPC(idx, null, metricsParsed);
                 }
 
+                const rec = buildVirtualRecordFromPC(idx);
                 const autoFromMetrics = construireNotesAutoDepuisMetriquesPC(idx);
                 const isOnlyShortNumbers = rawDraft && rawDraft.replace(/[^a-zA-ZÀ-ÿ]/g, '').length < 18;
                 const draftToUse = !rawDraft
                     ? autoFromMetrics
-                    : (isOnlyShortNumbers ? `${autoFromMetrics}\nNote contrôleur : ${rawDraft}` : rawDraft);
+                    : (isOnlyShortNumbers ? `${autoFromMetrics}\nPrécision contrôleur : ${rawDraft}` : rawDraft);
 
                 const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
+                const fcDirective = `Rédige comme un Auditeur Senior / Contrôleur Permanent de Barid Al-Maghrib (style FRAP/IIA de haut niveau, formulation institutionnelle rigoureuse, SANS jamais répéter mot pour mot le brouillon). Intègre naturellement les indicateurs POP=${rec.population}, ECH=${rec.echantillon}, OK=${rec.nombreOk}, KO=${rec.nombreKo}, TC=${rec.tauxConformite}% dans le Constat et formule une Recommandation SMART opérationnelle avec délai cible et preuve de régularisation attendue. Ne renseigne jamais l'avis du chef de centre.`;
+                const opts = Object.assign({}, baseOpts, {
+                    propositionsActives: [fcDirective, ...(baseOpts.propositionsActives || [])],
+                    processusForce: rec.processus || ''
+                });
+
                 const result = await IA.genererFicheDepuisBrouillon(enrichedDraft, opts);
+                if (result && result.engine) engineUsed = result.engine;
                 const patch = (result && result.patch) ? result.patch : (result || {});
                 if (applyPatchToPC(idx, patch, null)) updatedCount++;
             }
 
             persistAndRefreshFC();
+            const isCloudUsed = IA.isCloudModeReady && IA.isCloudModeReady() && engineUsed !== 'MOTEUR_EXPERT_BARID';
             const labelCible = indices.length > 1 ? `${updatedCount} PC de la fiche` : `PC #${indices[0] + 1}`;
             const mInfo = (indices.length === 1 && lastMetricsParsed)
                 ? `<br><strong>Chiffres extraits &amp; calculés :</strong> POP=${lastMetricsParsed.population ?? '--'}, ECH=${lastMetricsParsed.echantillon ?? '--'}, OK=${lastMetricsParsed.nombreOk ?? '--'}, KO=${lastMetricsParsed.nombreKo ?? '--'}, TC=${lastMetricsParsed.tauxConformite ?? '--'}%`
                 : '';
-            showFeedback('ok', `⚡ Génération IA appliquée sur ${labelCible}`,
-                `Constat et Recommandation SMART rédigés (Niveau : <strong>${esc(opts.niveauRedaction)}</strong> · Style : <strong>${esc(opts.styleTexte)}</strong>). L'<strong>Avis du Chef de Centre</strong> reste strictement intact (facultatif).${mInfo}`);
+            const cloudHint = !isCloudUsed
+                ? `<br><span style="color:#1D4ED8;font-weight:700;">💡 Mode local actif : pour une rédaction IA générative avancée (Gemini / ChatGPT) et la dictée vocale Darija+FR, activez votre clé API dans <a href="GestionAcces.html#tabAgentIA" style="color:#1D4ED8;text-decoration:underline;">Feuille 8 → Onglet 5 (Agent Contrôleur IA)</a>.</span>`
+                : `<br><span style="color:#059669;font-weight:700;">✨ Rédigé par IA Générative Cloud (${esc(engineUsed)}) — style Contrôle Permanent de haut niveau.</span>`;
+            showFeedback('ok', `⚡ Rédaction IA appliquée sur ${labelCible}`,
+                `Constat et Recommandation SMART générés (Niveau : <strong>${esc(baseOpts.niveauRedaction)}</strong> · Style : <strong>${esc(baseOpts.styleTexte)}</strong>). L'<strong>Avis du Chef de Centre</strong> reste strictement intact (facultatif).${mInfo}${cloudHint}`);
         } catch (err) {
             showFeedback('critique', 'Erreur lors de la génération IA', esc(err.message || err));
         } finally {
@@ -977,107 +983,201 @@
         }
     }
 
-    // ==================== 10. DICTÉE VOCALE & IMPORT AUDIO ====================
-    async function handleMicToggle() {
+    // ==================== 10. DICTÉE VOCALE & IMPORT AUDIO (MODÈLE EXACT GA V2) ====================
+    let micRunningBrowser = false;
+    let micRunningGemini = false;
+    let dicteeInstance = null;
+    let recorderInstance = null;
+
+    async function refreshMicDeviceList() {
+        const meterDevSel = document.getElementById('ac-mic-device-select');
+        if (!meterDevSel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const mics = devices.filter(d => d.kind === 'audioinput');
+            if (mics.length > 1) {
+                const prev = meterDevSel.value || 'default';
+                meterDevSel.innerHTML = mics.map((m, i) =>
+                    `<option value="${esc(m.deviceId)}">${esc(m.label || ('Entrée audio ' + (i + 1)))}</option>`
+                ).join('');
+                if ([...meterDevSel.options].some(o => o.value === prev)) meterDevSel.value = prev;
+                meterDevSel.style.display = '';
+            } else {
+                meterDevSel.style.display = 'none';
+            }
+        } catch (e) {}
+    }
+
+    async function traiterAudioAvecGemini(blobOrFile, labelSource = 'enregistrement micro') {
+        const IA = window.AgentControleurIA;
+        const statusEl = document.getElementById('ac-mic-status');
+        const brouillonEl = document.getElementById('ac-brouillon-input');
+        if (!blobOrFile || !IA || typeof IA.transcrireAudioViaGemini !== 'function') return;
+        if (statusEl) statusEl.textContent = `⏳ Transcription IA (${labelSource}) en cours (Darija / Arabe / Français)...`;
+        try {
+            const res = await IA.transcrireAudioViaGemini(blobOrFile, {
+                langHint: 'Darija marocaine, Arabe et/ou Français'
+            });
+            const txt = (res && (res.brouillonTirets || res.texteTranscrit || res.text)) || '';
+            if (txt && brouillonEl) {
+                brouillonEl.value = (brouillonEl.value ? brouillonEl.value.trimEnd() + '\n' : '') + txt.trim();
+                if (statusEl) statusEl.textContent = `✔ Audio transcrit avec succès (${labelSource}) — prêt pour « Générer le PC de A à Z ».`;
+            } else if (statusEl) {
+                statusEl.textContent = (res && (res.error || res.message)) || '⚠ Transcription impossible : vérifiez votre clé Gemini dans Feuille 8 → Onglet 5 (Agent Contrôleur IA).';
+            }
+        } catch (err) {
+            if (statusEl) statusEl.textContent = '⚠ Erreur transcription audio : ' + (err.message || err);
+        }
+    }
+
+    function ensureVoiceEngines() {
         const IA = window.AgentControleurIA;
         const btn = document.getElementById('ac-btn-mic');
         const statusEl = document.getElementById('ac-mic-status');
         const meterWrap = document.getElementById('ac-mic-meter-wrap');
         const meterFill = document.getElementById('ac-mic-meter-fill');
         const levelTxt = document.getElementById('ac-mic-level-txt');
-        const langMode = document.getElementById('ac-mic-lang')?.value || 'GEMINI_MIC';
+        const langSel = document.getElementById('ac-mic-lang');
         const brouillonEl = document.getElementById('ac-brouillon-input');
 
-        // Arrêt si en cours
-        if (activeAudioRecorder) {
-            try {
-                if (statusEl) statusEl.textContent = '⏳ Transcription audio en cours...';
-                const blob = await activeAudioRecorder.stop();
-                activeAudioRecorder = null;
-                if (meterWrap) meterWrap.style.display = 'none';
-                if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
-                if (blob && IA && typeof IA.transcrireAudioViaGemini === 'function') {
-                    const res = await IA.transcrireAudioViaGemini(blob);
-                    if (res && res.text) {
-                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + res.text;
-                        if (statusEl) statusEl.textContent = '✔ Audio transcrit avec succès dans le brouillon.';
-                    } else {
-                        if (statusEl) statusEl.textContent = res?.error || 'Transcription indisponible (activez Gemini dans GestionAcces ou choisissez FR navigateur).';
-                    }
-                }
-            } catch (e) {
-                activeAudioRecorder = null;
-                if (statusEl) statusEl.textContent = 'Erreur arrêt micro : ' + e.message;
-            }
-            return;
-        }
-        if (activeMicController) {
-            try { activeMicController.stop(); } catch (e) {}
-            activeMicController = null;
-            if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
-            if (statusEl) statusEl.textContent = 'Dictée arrêtée.';
-            return;
-        }
-
-        if (langMode === 'GEMINI_MIC' && IA && typeof IA.creerEnregistreurAudioIA === 'function') {
-            try {
-                const devSel = document.getElementById('ac-mic-device-select');
-                activeAudioRecorder = IA.creerEnregistreurAudioIA({
-                    deviceId: devSel && devSel.value ? devSel.value : undefined,
-                    onLevel: (lvl) => {
-                        if (meterFill) meterFill.style.width = `${Math.max(4, Math.min(100, Math.round(lvl * 100)))}%`;
-                        if (levelTxt) levelTxt.textContent = lvl > 0.08 ? 'Voix détectée' : 'En écoute...';
-                    }
-                });
-                await activeAudioRecorder.start();
-                if (meterWrap) meterWrap.style.display = 'flex';
-                if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter & Transcrire'; }
-                if (statusEl) statusEl.textContent = '🎙 Enregistrement audio en cours (Darija + FR)... Cliquez à nouveau pour transcrire.';
-            } catch (e) {
-                activeAudioRecorder = null;
-                if (statusEl) statusEl.textContent = 'Micro indisponible : ' + (e.message || e);
-            }
-            return;
-        }
-
-        if (IA && typeof IA.creerDicteeVocale === 'function') {
-            activeMicController = IA.creerDicteeVocale({
-                lang: langMode === 'ar-MA' ? 'ar-MA' : 'fr-FR',
-                onResult: (txt) => {
+        if (!dicteeInstance && IA && typeof IA.creerDicteeVocale === 'function') {
+            dicteeInstance = IA.creerDicteeVocale({
+                lang: (langSel && langSel.value === 'ar-MA') ? 'ar-MA' : 'fr-FR',
+                onStart: () => {
+                    micRunningBrowser = true;
+                    if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter la dictée'; }
+                    if (statusEl) statusEl.textContent = '🎤 Dictée navigateur active — parlez clairement dans votre microphone...';
+                },
+                onInterim: (txt) => {
+                    if (statusEl && txt) statusEl.textContent = `🎤 En cours : ${txt}`;
+                },
+                onFinal: (txt) => {
                     if (brouillonEl && txt) {
-                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + txt;
+                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value.trimEnd() + '\n- ' : '- ') + txt.trim();
                     }
                 },
-                onStatus: (msg) => { if (statusEl) statusEl.textContent = msg; },
+                onFallbackNeeded: (reason) => {
+                    micRunningBrowser = false;
+                    if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                    const cfg = IA.getHybridConfig ? IA.getHybridConfig() : {};
+                    const geminiReady = Boolean(IA.isCloudModeReady && IA.isCloudModeReady() && String(cfg.provider || '').toUpperCase() === 'GEMINI');
+                    if (geminiReady && langSel) {
+                        langSel.value = 'GEMINI_MIC';
+                        if (statusEl) statusEl.textContent = `ℹ️ ${reason} Mode basculé automatiquement sur « Audio IA Darija + FR ». Cliquez à nouveau sur 🎤 Dictée vocale.`;
+                    } else if (statusEl) {
+                        statusEl.textContent = `⚠ ${reason} Activez Gemini dans Feuille 8 → Onglet 5 (Agent Contrôleur IA) pour « Audio IA Darija + FR » ou utilisez « 📎 Importer un audio vocal ».`;
+                    }
+                },
+                onError: (msg) => {
+                    micRunningBrowser = false;
+                    if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                    if (statusEl) statusEl.textContent = '⚠ ' + msg;
+                },
                 onEnd: () => {
-                    activeMicController = null;
+                    micRunningBrowser = false;
                     if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
                 }
             });
-            if (activeMicController && activeMicController.start) {
-                activeMicController.start();
-                if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter la dictée'; }
-            }
+        }
+
+        if (!recorderInstance && IA && typeof IA.creerEnregistreurAudioIA === 'function') {
+            recorderInstance = IA.creerEnregistreurAudioIA({
+                onStart: () => {
+                    micRunningGemini = true;
+                    if (meterWrap) meterWrap.style.display = 'flex';
+                    if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter & Transcrire'; }
+                    if (statusEl) statusEl.textContent = '🎙 Enregistrement audio en cours (Darija + FR)... Cliquez sur « Arrêter & Transcrire » quand vous avez terminé.';
+                    refreshMicDeviceList();
+                },
+                onLevel: (pct, heardVoice) => {
+                    if (meterFill) meterFill.style.width = `${Math.max(4, Math.min(100, Math.round(pct || 0)))}%`;
+                    if (levelTxt) {
+                        if ((pct || 0) >= 5) {
+                            levelTxt.textContent = '✓ Voix détectée !';
+                            levelTxt.style.color = '#15803D';
+                        } else {
+                            levelTxt.textContent = heardVoice ? 'En écoute...' : 'Signal faible — vérifiez le micro Windows / kit';
+                            levelTxt.style.color = heardVoice ? '#475569' : '#B45309';
+                        }
+                    }
+                },
+                onStop: async (audioBlob, durSec) => {
+                    micRunningGemini = false;
+                    if (meterWrap) meterWrap.style.display = 'none';
+                    if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                    if (!audioBlob || audioBlob.size < 400) {
+                        if (statusEl) statusEl.textContent = '⚠ Enregistrement trop court ou silencieux. Vérifiez votre micro Windows et réessayez.';
+                        return;
+                    }
+                    await traiterAudioAvecGemini(audioBlob, `micro ${Math.max(1, Math.round(durSec || 1))}s`);
+                },
+                onError: (msg) => {
+                    micRunningGemini = false;
+                    if (meterWrap) meterWrap.style.display = 'none';
+                    if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                    if (statusEl) statusEl.textContent = '⚠ ' + msg;
+                }
+            });
         }
     }
 
-    async function handleAudioFileImport(file) {
+    async function handleMicToggle() {
         const IA = window.AgentControleurIA;
         const statusEl = document.getElementById('ac-mic-status');
-        const brouillonEl = document.getElementById('ac-brouillon-input');
-        if (!file || !IA || typeof IA.transcrireAudioViaGemini !== 'function') return;
-        if (statusEl) statusEl.textContent = `⏳ Transcription du fichier « ${file.name} »...`;
-        try {
-            const res = await IA.transcrireAudioViaGemini(file);
-            if (res && res.text && brouillonEl) {
-                brouillonEl.value = (brouillonEl.value ? brouillonEl.value + '\n' : '') + res.text;
-                if (statusEl) statusEl.textContent = `✔ Fichier « ${file.name} » transcrit avec succès.`;
-            } else if (statusEl) {
-                statusEl.textContent = res?.error || 'Impossible de transcrire ce fichier audio (vérifiez la configuration Gemini dans GestionAcces).';
-            }
-        } catch (err) {
-            if (statusEl) statusEl.textContent = 'Erreur import audio : ' + (err.message || err);
+        const langSel = document.getElementById('ac-mic-lang');
+        const meterDevSel = document.getElementById('ac-mic-device-select');
+        const langMode = (langSel && langSel.value) || 'GEMINI_MIC';
+
+        ensureVoiceEngines();
+
+        // Arrêt si déjà actif
+        if (micRunningGemini && recorderInstance) {
+            recorderInstance.stop();
+            return;
         }
+        if (micRunningBrowser && dicteeInstance) {
+            dicteeInstance.stop();
+            return;
+        }
+
+        if (langMode === 'GEMINI_MIC') {
+            const cfg = (IA && IA.getHybridConfig) ? IA.getHybridConfig() : {};
+            const geminiReady = Boolean(IA && IA.isCloudModeReady && IA.isCloudModeReady() && String(cfg.provider || '').toUpperCase() === 'GEMINI');
+            if (!geminiReady) {
+                // Bascule douce : si dictée navigateur supportée, proposer FR direct ou config Gemini
+                if (dicteeInstance && dicteeInstance.supported && langSel) {
+                    langSel.value = 'fr-FR';
+                    if (statusEl) statusEl.textContent = 'ℹ️ Clé Gemini non configurée : bascule automatique sur la dictée directe navigateur (fr-FR). Pour Darija + FR via IA, configurez Gemini dans Feuille 8 → Onglet 5.';
+                    dicteeInstance.setLang && dicteeInstance.setLang('fr-FR');
+                    dicteeInstance.start();
+                    return;
+                }
+                if (statusEl) statusEl.textContent = '⚠ Pour utiliser « Audio IA Darija + FR », enregistrez votre clé Gemini dans Feuille 8 (Gestion des Accès) → Onglet 5 (Agent Contrôleur IA).';
+                return;
+            }
+            if (!recorderInstance || !recorderInstance.supported) {
+                if (statusEl) statusEl.textContent = '⚠ Enregistrement micro non supporté par ce navigateur. Utilisez « 📎 Importer un audio vocal ».';
+                return;
+            }
+            const chosenDevId = (meterDevSel && meterDevSel.style.display !== 'none' && meterDevSel.value) ? meterDevSel.value : 'default';
+            recorderInstance.start(chosenDevId);
+            return;
+        }
+
+        // Mode navigateur (fr-FR ou ar-MA)
+        if (!dicteeInstance || !dicteeInstance.supported) {
+            if (statusEl) statusEl.textContent = '⚠ La dictée navigateur nécessite Google Chrome ou Microsoft Edge. Utilisez « Audio IA Darija + FR » ou « 📎 Importer un audio vocal ».';
+            return;
+        }
+        if (typeof dicteeInstance.setLang === 'function') {
+            dicteeInstance.setLang(langMode === 'ar-MA' ? 'ar-MA' : 'fr-FR');
+        }
+        dicteeInstance.start();
+    }
+
+    async function handleAudioFileImport(file) {
+        if (!file) return;
+        await traiterAudioAvecGemini(file, file.name);
     }
 
     // ==================== 11. STUDIO RAPPORTS & PRÉSENTATIONS ====================

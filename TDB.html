@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light only">
     <meta name="supported-color-schemes" content="light">
-    <title>FCI v1.0 - Analyse & Pilotage</title>
+    <title>FCI v2.0 — Feuille 6 : Analyse &amp; Pilotage avec Agent Contrôleur IA (AC)</title>
     <!-- Protection de session FCI -->
-    <script src="fci-auth.js?v=20261215-ga1"></script>
+    <script src="fci-auth.js?v=20261215-v2"></script>
     <!-- FontAwesome v6.4.0 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts: Plus Jakarta Sans -->
@@ -15,6 +15,10 @@
     <!-- Chart.js & SheetJS (Excel) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Agent Contrôleur IA (AC) — FCI V2 -->
+    <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
+    <script src="agent-controleur-ia.js?v=20261215-v2"></script>
+    <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
 
     <style>
         html, :root, body {
@@ -1029,8 +1033,42 @@
                 <button class="btn btn-refresh" id="btnActualiserTDB" onclick="window.location.reload()" title="Recharger les données depuis la BDD"><i class="fa-solid fa-arrows-rotate"></i> Actualiser</button>
                 <button class="btn btn-danger" onclick="viderTDB()" title="Vider uniquement l'affichage de la feuille Analyse & Pilotage"><i class="fa-solid fa-eraser"></i> Vider TDB</button>
                 <button class="btn btn-primary" onclick="exporterJSONTDB()"><i class="fa-solid fa-download"></i> Exporter (JSON)</button>
+                <button type="button" class="btn btn-excel" id="ac-an-open-studio-top" style="background:#003366;color:#FFF;" title="Ouvrir le Centre de rapports et présentation (Word · PDF · PPT)"><i class="fa-solid fa-file-contract"></i> Centre de rapports (Word-PDF-PPT)</button>
             </div>
         </header>
+
+        <!-- PANNEAU AGENT CONTRÔLEUR IA (AC) — ANALYSE & PILOTAGE FCI V2 (MODÈLE GA V2) -->
+        <section class="ac-panel no-print" id="ac-an-panel" style="margin-bottom:18px;" aria-label="Agent Contrôleur IA (AC) — Synthèse Comité & Présentations">
+            <div class="ac-panel-header">
+                <div class="ac-panel-brand">
+                    <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="Avatar Agent Contrôleur IA (AC)" class="ac-avatar-sm">
+                    <div>
+                        <div class="ac-panel-title">Agent Contrôleur IA (AC) — Note Comité de Direction &amp; Présentations (FCI V2)</div>
+                        <div class="ac-panel-subtitle">Synthèse décisionnelle synchronisée sur la vue active (Centre / Région / National), rédaction IA Générative et présentations Word · PDF · PowerPoint.</div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="ac-engine-pill" id="ac-an-engine-badge">Moteur Expert Barid (100 % Intégré)</span>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-an-toggle" style="padding:5px 10px;font-size:0.76rem;">Réduire ▲</button>
+                </div>
+            </div>
+            <div class="ac-panel-body" id="ac-an-body">
+                <div class="ac-actions-bar" style="margin-top:0;margin-bottom:10px;">
+                    <button type="button" class="ac-btn ac-btn-primary" id="ac-an-refresh-synth">📊 Actualiser Synthèse (Vue active)</button>
+                    <button type="button" class="ac-btn ac-btn-gold" id="ac-an-enrich-ai">🧠 Rédiger Note Comité par IA Générative</button>
+                    <button type="button" class="ac-btn ac-btn-outline" id="ac-an-open-studio">📄 Centre de rapports et présentation (Word-PDF-PPT)</button>
+                    <button type="button" class="ac-btn ac-btn-gold" id="ac-an-open-ppt">🎯 Présentation Comité PPTX</button>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-an-export-synth-toggle">📥 Télécharger la présentation (Word / PDF / PPT) ▾</button>
+                </div>
+                <div id="ac-an-export-synth-menu" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:8px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">
+                    <button type="button" class="ac-btn ac-btn-word" id="ac-an-export-word">📥 Word (.doc)</button>
+                    <button type="button" class="ac-btn ac-btn-pdf" id="ac-an-export-pdf">📥 PDF (.pdf)</button>
+                    <button type="button" class="ac-btn ac-btn-ppt" id="ac-an-export-ppt">📥 PowerPoint (.pptx)</button>
+                    <span id="ac-an-export-status" style="font-size:0.76rem;font-weight:700;color:#003366;"></span>
+                </div>
+                <div id="ac-an-synth-content"></div>
+            </div>
+        </section>
 
         <!-- BARRE DE FILTRES DYNAMIQUES EN CASCADE (NIVEAU PILOTÉ DEPUIS LE MENU LATÉRAL) -->
         <section class="pilotage-panel">
@@ -1769,7 +1807,7 @@
         const TOTAL_CENTRES_NATIONAL = LISTE_10_REGIONS.reduce((acc, r) => acc + REFERENTIEL_CENTRES_PAR_REGION[r].length, 0);
 
         let niveauActif = 'NATIONAL'; // 'CENTRE' | 'REGIONAL' | 'NATIONAL'
-        let categorieActiveTDB = 'VUE'; // 'VUE' | 'ACTIVITE' | 'RESULTATS' | 'RISQUES' | 'RECOMMANDATIONS' | 'SUIVI' | 'PERFORMANCE'
+        let categorieActiveTDB = 'TOUS'; // 'TOUS' (tous tableaux, graphiques & schémas actifs par défaut) | 'VUE' | 'ACTIVITE' | 'RESULTATS' | 'RISQUES' | 'RECOMMANDATIONS' | 'SUIVI' | 'PERFORMANCE'
         let toutesLesDonnees = [];
         let toutesLesMissions = [];
         let toutesLesPlanifications = [];
@@ -5054,6 +5092,7 @@
         // =========================================================================
 
         const TDB_SEPT_BOUTONS_UNIFORMES = [
+            { id: 'TOUS',            label: 'Tout afficher (Complet)',   icon: 'fa-table-cells-large' },
             { id: 'VUE',             label: "Vue d'ensemble",            icon: 'fa-gauge-high' },
             { id: 'ACTIVITE',        label: 'Activité du contrôle',      icon: 'fa-calendar-check' },
             { id: 'RESULTATS',       label: 'Résultats du contrôle',     icon: 'fa-shield-check' },
@@ -5066,7 +5105,7 @@
         const TDB_CATEGORIES_CONFIG = {
             CENTRE: {
                 titre: 'Analyse par centre',
-                sousTitre: 'Sélectionnez l’une des 7 catégories bleues pour consulter les tableaux, graphiques et indicateurs du centre sélectionné.',
+                sousTitre: 'Tous les tableaux, graphiques et schémas sont actifs par défaut — utilisez les catégories bleues pour filtrer une vue précise.',
                 blocksByCat: {
                     VUE:             ['sec-kpis', 'sec-description', 'sec-benchmark'],
                     ACTIVITE:        ['sec-planif', 'sec-participation'],
@@ -5079,7 +5118,7 @@
             },
             REGIONAL: {
                 titre: 'Analyse par région',
-                sousTitre: 'Sélectionnez l’une des 7 catégories bleues pour consulter les tableaux, graphiques et indicateurs de la région sélectionnée.',
+                sousTitre: 'Tous les tableaux, graphiques et schémas sont actifs par défaut — utilisez les catégories bleues pour filtrer une vue précise.',
                 blocksByCat: {
                     VUE:             ['sec-kpis', 'sec-description', 'sec-benchmark'],
                     ACTIVITE:        ['sec-planif', 'sec-chart-couverture', 'sec-table-couverture', 'sec-participation'],
@@ -5092,7 +5131,7 @@
             },
             NATIONAL: {
                 titre: 'Analyse nationale',
-                sousTitre: 'Sélectionnez l’une des 7 catégories bleues pour consulter les tableaux, graphiques et indicateurs consolidés au niveau national.',
+                sousTitre: 'Tous les tableaux, graphiques et schémas sont actifs par défaut — utilisez les catégories bleues pour filtrer une vue précise.',
                 blocksByCat: {
                     VUE:             ['sec-kpis', 'sec-description', 'sec-benchmark'],
                     ACTIVITE:        ['sec-planif', 'sec-chart-couverture', 'sec-table-couverture', 'sec-participation'],
@@ -5121,7 +5160,7 @@
 
             const validIds = new Set(TDB_SEPT_BOUTONS_UNIFORMES.map(c => c.id));
             if (!validIds.has(categorieActiveTDB)) {
-                categorieActiveTDB = 'VUE';
+                categorieActiveTDB = 'TOUS';
             }
 
             if (titleEl) {
@@ -5144,36 +5183,36 @@
             const badgeEl = document.getElementById('tdbActiveCatBadge');
             if (badgeEl) {
                 const activeObj = TDB_SEPT_BOUTONS_UNIFORMES.find(c => c.id === categorieActiveTDB);
-                badgeEl.textContent = activeObj ? `Catégorie active : ${activeObj.label}` : "Catégorie active : Vue d'ensemble";
+                badgeEl.textContent = activeObj ? `Catégorie active : ${activeObj.label}` : 'Catégorie active : Tout afficher (Complet)';
             }
         }
 
         function selectionnerCategorieTDB(catId) {
-            categorieActiveTDB = catId || 'VUE';
+            categorieActiveTDB = catId || 'TOUS';
             rendreNavigationCategoriesTDB();
             appliquerVisibiliteCategorieTDB();
         }
 
         function appliquerVisibiliteCategorieTDB() {
             const cfg = TDB_CATEGORIES_CONFIG[niveauActif] || TDB_CATEGORIES_CONFIG.NATIONAL;
-            const blocksList = (cfg.blocksByCat && cfg.blocksByCat[categorieActiveTDB])
+            const isAllMode = (categorieActiveTDB === 'TOUS');
+            const blocksList = (!isAllMode && cfg.blocksByCat && cfg.blocksByCat[categorieActiveTDB])
                 ? cfg.blocksByCat[categorieActiveTDB]
-                : cfg.blocksByCat.VUE;
-            const allowed = new Set(blocksList);
+                : null;
+            const allowed = blocksList ? new Set(blocksList) : null;
 
-            // Visibilité stricte des blocs de la catégorie sélectionnée
+            // Visibilité des blocs : en mode TOUS, tous les tableaux, graphiques et schémas sont actifs !
             document.querySelectorAll('[data-tdb-block]').forEach(el => {
                 const blockId = el.getAttribute('data-tdb-block');
-                const show = allowed.has(blockId);
+                const show = isAllMode ? true : (allowed ? allowed.has(blockId) : true);
                 el.classList.toggle('tdb-cat-hidden', !show);
             });
 
-            // Diviseurs hiérarchiques masqués en mode focus par catégorie
+            // Diviseurs hiérarchiques visibles en mode complet
             document.querySelectorAll('[data-tdb-divider]').forEach(div => {
-                div.classList.add('tdb-cat-hidden');
+                div.classList.toggle('tdb-cat-hidden', !isAllMode);
             });
 
-            // Conteneurs composites : masquer si 0 enfant visible, passer en 1 colonne si 1 seul enfant visible
             const adjustGridContainer = (containerId, childBlockIds, respectCustomCols = false) => {
                 const cont = document.getElementById(containerId);
                 if (!cont) return 0;
@@ -5195,20 +5234,21 @@
             adjustGridContainer('secDecisionGrid', ['sec-benchmark', 'sec-alertes']);
             adjustGridContainer('secChartsGridMain', ['sec-chart-comparatif', 'sec-chart-processus', 'sec-chart-statuts', 'sec-chart-evolution']);
 
-            // Section Couverture & Classements (jamais affichée en niveau CENTRE)
             const covSec = document.getElementById('sectionCouvertureEtClassementCharts');
             if (covSec) {
                 if (niveauActif === 'CENTRE') {
                     covSec.classList.add('tdb-cat-hidden');
+                    covSec.style.display = 'none';
                 } else {
                     const covChartsVis = adjustGridContainer('secCouvertureChartsRow', ['sec-chart-couverture', 'sec-chart-class-reg', 'sec-chart-class-centre'], true);
                     const covTableEl = covSec.querySelector('[data-tdb-block="sec-table-couverture"]');
                     const covTableVis = covTableEl && !covTableEl.classList.contains('tdb-cat-hidden') ? 1 : 0;
-                    covSec.classList.toggle('tdb-cat-hidden', (covChartsVis + covTableVis) === 0);
+                    const showCov = (covChartsVis + covTableVis) > 0;
+                    covSec.classList.toggle('tdb-cat-hidden', !showCov);
+                    covSec.style.display = showCov ? 'block' : 'none';
                 }
             }
 
-            // Second tableau croisé + mini-tables droite
             const miniCard = document.getElementById('secMiniTablesCard');
             const analyticsGrid = document.getElementById('secAnalyticsTablesGrid');
             if (miniCard && analyticsGrid) {
@@ -5224,21 +5264,33 @@
                 analyticsGrid.classList.toggle('tdb-grid-single', totalCols === 1);
             }
 
-            // Redimensionner proprement les instances Chart.js visibles
-            if (typeof requestAnimationFrame === 'function') {
-                requestAnimationFrame(() => {
-                    [
-                        chartComparatifInst, chartProcessusInst, chartStatutsInst,
-                        chartEvolutionInst, chartCouvertureInst, chartClassementRegionInst,
-                        chartClassementCentreInst
-                    ].forEach(inst => {
-                        try {
-                            if (inst && typeof inst.resize === 'function') inst.resize();
-                        } catch (e) {}
-                    });
+            const resizeAllCharts = () => {
+                [
+                    chartComparatifInst, chartProcessusInst, chartStatutsInst,
+                    chartEvolutionInst, chartCouvertureInst, chartClassementRegionInst,
+                    chartClassementCentreInst
+                ].forEach(inst => {
+                    try {
+                        if (inst && typeof inst.resize === 'function') inst.resize();
+                    } catch (e) {}
                 });
-            }
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resizeAllCharts);
+            setTimeout(resizeAllCharts, 140);
+            try { window.dispatchEvent(new CustomEvent('fci-tdb-rendered')); } catch (e) {}
         }
+
+        window.getTdbStateForAC = function () {
+            const reg = document.getElementById('filtreRegion')?.value || 'TOUS';
+            const ctr = document.getElementById('filtreCentre')?.value || 'TOUS';
+            return {
+                niveau: niveauActif || 'NATIONAL',
+                region: reg !== 'TOUS' ? reg : '',
+                centre: ctr !== 'TOUS' ? ctr : '',
+                allData: toutesLesDonnees || [],
+                filteredData: dernieresDonneesFiltrees || []
+            };
+        };
 
         // =========================================================================
         // TABLEAU SPÉCIFIQUE AU SUIVI DES AMÉLIORATIONS (TC AVANT / TC APRÈS)
@@ -5474,5 +5526,6 @@
                 </tr>`;
         }
     </script>
+    <script src="agent-controleur-tdb-bridge.js?v=20261215-v2"></script>
 </body>
 </html>
