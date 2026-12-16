@@ -984,12 +984,19 @@
     // =========================================================================
 
     const HYBRID_STORAGE_KEY = 'fci_v2_ac_hybrid_config_v1';
+    const RESOLVED_MODEL_KEY = 'fci_v2_resolved_gemini_model';
     const IA_CONFIG_COLLECTION = 'fci_v2_ia_config';
+
+    function normalizeGeminiModelName(name, fallback = 'gemini-2.5-flash-lite') {
+        const clean = String(name || '').trim().replace(/^models\//, '');
+        if (!clean || /^gemini-(?:3\.5|3\.8|4-hydrogen)/i.test(clean)) return fallback;
+        return clean;
+    }
 
     const DEFAULT_HYBRID_CONFIG = {
         mode: 'EXPERT_LOCAL',
         provider: 'GEMINI',
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-2.5-flash-lite',
         apiKey: '',
         shareWithCollaborators: false,
         temperature: 0.35,
@@ -1003,7 +1010,7 @@
         cloudConfigLoaded: false,
         lastEngineUsed: 'MOTEUR_EXPERT_BARID',
         styleRotationCounter: 0,
-        resolvedGeminiModel: ''
+        resolvedGeminiModel: (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(RESOLVED_MODEL_KEY)) || ''
     };
 
     function loadLocalHybridConfig() {
@@ -1011,7 +1018,11 @@
             if (typeof localStorage === 'undefined') return Object.assign({}, DEFAULT_HYBRID_CONFIG);
             const raw = localStorage.getItem(HYBRID_STORAGE_KEY);
             if (!raw) return Object.assign({}, DEFAULT_HYBRID_CONFIG);
-            return Object.assign({}, DEFAULT_HYBRID_CONFIG, JSON.parse(raw) || {});
+            const parsed = Object.assign({}, DEFAULT_HYBRID_CONFIG, JSON.parse(raw) || {});
+            if (String(parsed.provider || 'GEMINI').toUpperCase() === 'GEMINI') {
+                parsed.model = normalizeGeminiModelName(parsed.model, 'gemini-2.5-flash-lite');
+            }
+            return parsed;
         } catch (e) {
             return Object.assign({}, DEFAULT_HYBRID_CONFIG);
         }
@@ -1019,9 +1030,13 @@
 
     function saveLocalHybridConfig(cfg) {
         const merged = Object.assign({}, DEFAULT_HYBRID_CONFIG, cfg || {});
+        if (String(merged.provider || 'GEMINI').toUpperCase() === 'GEMINI') {
+            merged.model = normalizeGeminiModelName(merged.model, 'gemini-2.5-flash-lite');
+        }
         runtimeState.hybridConfig = merged;
         runtimeState.resolvedGeminiModel = '';
         try {
+            if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(RESOLVED_MODEL_KEY);
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem(HYBRID_STORAGE_KEY, JSON.stringify(merged));
             }
@@ -2759,7 +2774,7 @@
         const provider = String(cfg.provider || 'GEMINI').toUpperCase();
         const temp = Number(cfg.temperature ?? 0.35);
         const isQuickTest = Boolean(cfg._isTest);
-        const reqTimeout = isQuickTest ? 9000 : 15000;
+        const reqTimeout = isQuickTest ? 8000 : 12000;
 
         if (provider === 'OPENAI' || provider === 'GROQ') {
             const isGroq = provider === 'GROQ';
@@ -2773,7 +2788,7 @@
                 body: JSON.stringify({
                     model,
                     temperature: temp,
-                    max_tokens: isQuickTest ? 128 : 1200,
+                    max_tokens: isQuickTest ? 128 : 950,
                     response_format: { type: 'json_object' },
                     messages: [
                         { role: 'system', content: promptSystem },
@@ -2792,15 +2807,15 @@
         }
 
         // GOOGLE GEMINI — compatible clés AQ. et AIza... (en-tête officiel x-goog-api-key)
-        // Cache du modèle rapide déjà validé pour éviter toute latence de redécouverte
+        // Cache session du modèle rapide déjà validé pour éliminer tout délai de redécouverte
         const requestedModel = (!overrideConfig && runtimeState.resolvedGeminiModel)
-            ? runtimeState.resolvedGeminiModel
-            : (cfg.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
+            ? normalizeGeminiModelName(runtimeState.resolvedGeminiModel, 'gemini-2.5-flash-lite')
+            : normalizeGeminiModelName(cfg.model, 'gemini-2.5-flash-lite');
         const triedModels = new Set();
         const errorLog = [];
 
         const tryGeminiModel = async (modelName, disableThinking = true) => {
-            const cleanModel = String(modelName || '').replace(/^models\//, '').trim();
+            const cleanModel = normalizeGeminiModelName(modelName, '');
             if (!cleanModel || triedModels.has(cleanModel + (disableThinking ? ':fast' : ':std'))) return null;
             triedModels.add(cleanModel + (disableThinking ? ':fast' : ':std'));
 
@@ -2808,7 +2823,7 @@
             const isThinkingCapable = /^gemini-(?:2\.5|3|4)/i.test(cleanModel) && /flash/i.test(cleanModel);
             const genConfig = {
                 responseMimeType: 'application/json',
-                maxOutputTokens: isQuickTest ? 128 : 1200
+                maxOutputTokens: isQuickTest ? 128 : 950
             };
             if (!isGen3Or4) genConfig.temperature = temp;
             if (disableThinking && isThinkingCapable) {
@@ -2858,6 +2873,7 @@
                 return null;
             }
             runtimeState.resolvedGeminiModel = cleanModel;
+            try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(RESOLVED_MODEL_KEY, cleanModel); } catch (e) {}
             return { provider: 'GEMINI', model: cleanModel, text: content };
         };
 
@@ -2866,7 +2882,7 @@
         if (firstTry) return firstTry;
 
         // 2. Si le modèle demandé échoue, découvrir rapidement les modèles actifs via GET /v1beta/models
-        const fallbackList = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.5-flash-lite'];
+        const fallbackList = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
         try {
             const listRes = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
                 method: 'GET',
@@ -4145,18 +4161,22 @@
             ? `Transcris et structure cet audio en tirets professionnels en français (indication langue : ${opts.langHint}).`
             : 'Transcris fidèlement cet audio (Darija marocaine, Arabe et/ou Français) et produis les tirets en français prêts pour la fiche d\'alerte GA V2.';
 
-        const requestedModel = (cfg.model || 'gemini-3.5-flash-lite').trim().replace(/^models\//, '');
+        const requestedModel = normalizeGeminiModelName(runtimeState.resolvedGeminiModel || cfg.model, 'gemini-2.5-flash');
         const triedModels = new Set();
         const errorLog = [];
 
-        const tryAudioModel = async (modelName) => {
-            const cleanModel = String(modelName || '').replace(/^models\//, '').trim();
-            if (!cleanModel || triedModels.has(cleanModel)) return null;
-            triedModels.add(cleanModel);
+        const tryAudioModel = async (modelName, disableThinking = true) => {
+            const cleanModel = normalizeGeminiModelName(modelName, '');
+            if (!cleanModel || triedModels.has(cleanModel + (disableThinking ? ':fast' : ':std'))) return null;
+            triedModels.add(cleanModel + (disableThinking ? ':fast' : ':std'));
 
             const isGen3Or4 = /^gemini-(?:3|4)/i.test(cleanModel);
-            const genConfig = { responseMimeType: 'application/json' };
+            const isThinkingCapable = /^gemini-(?:2\.5|3|4)/i.test(cleanModel) && /flash/i.test(cleanModel);
+            const genConfig = { responseMimeType: 'application/json', maxOutputTokens: 900 };
             if (!isGen3Or4) genConfig.temperature = 0.2;
+            if (disableThinking && isThinkingCapable) {
+                genConfig.thinkingConfig = { thinkingBudget: 0 };
+            }
 
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
             let res;
@@ -4178,7 +4198,7 @@
                         }],
                         generationConfig: genConfig
                     })
-                }, 65000, `Gemini Audio (${cleanModel})`);
+                }, 25000, `Gemini Audio (${cleanModel})`);
             } catch (netErr) {
                 errorLog.push(`${cleanModel}: ${netErr && netErr.message ? netErr.message : 'Erreur réseau'}`);
                 return null;
@@ -4188,6 +4208,9 @@
                 let detail = '';
                 try { const eb = await res.json(); detail = eb && eb.error && eb.error.message ? ` — ${eb.error.message}` : ''; } catch (e) {}
                 throw new Error(`Clé API Gemini refusée (HTTP ${res.status}${detail})`);
+            }
+            if (res.status === 400 && disableThinking && isThinkingCapable) {
+                return tryAudioModel(cleanModel, false);
             }
             if (!res.ok) {
                 let detail = '';
@@ -4203,17 +4226,19 @@
                 errorLog.push(`${cleanModel}: réponse vide`);
                 return null;
             }
+            runtimeState.resolvedGeminiModel = cleanModel;
+            try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(RESOLVED_MODEL_KEY, cleanModel); } catch (e) {}
             return { model: cleanModel, text: content };
         };
 
-        let result = await tryAudioModel(requestedModel);
+        let result = await tryAudioModel(requestedModel, true);
         if (!result) {
-            const fallbackList = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'];
+            const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
             try {
                 const listRes = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
                     method: 'GET',
                     headers: { 'x-goog-api-key': apiKey }
-                }, 8000, 'liste des modèles Gemini');
+                }, 4500, 'liste des modèles Gemini');
                 if (listRes.ok) {
                     const listData = await listRes.json();
                     const liveModels = ((listData && listData.models) || [])
@@ -4225,7 +4250,7 @@
             } catch (e) {}
 
             for (let i = 0; i < fallbackList.length && !result; i++) {
-                result = await tryAudioModel(fallbackList[i]);
+                result = await tryAudioModel(fallbackList[i], true);
             }
         }
 

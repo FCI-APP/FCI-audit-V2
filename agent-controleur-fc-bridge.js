@@ -267,6 +267,7 @@
         };
 
         const sep = `(?:\\s*(?:[:=,\\-]|est\\s+de|est|[eé]gale?\\s*[aà]?|de|d'|du|[aà])\\s*|\\s+)`;
+        const notNextOkKo = `(?!\\s*(?:ko|ok|conformes?|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)\\b)`;
         const pop = findNum([
             new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:pop(?:ulation)?(?:\\s+totale)?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
             /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:au\s+total|en\s+population|global(?:e|ement)?)/i
@@ -277,11 +278,11 @@
             /(?:^|[^a-zA-ZÀ-ÿ0-9_])sur\s+(?:un\s+[eé]chantillon\s+de\s+)?(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|cas)?(?![a-zA-ZÀ-ÿ0-9_])/i
         ]);
         let ok = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ok|conformes?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)`, 'i'),
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ok|conformes?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
             /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:conformes?|ok\b)/i
         ]);
         let ko = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ko|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)`, 'i'),
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ko|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
             /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
         ]);
 
@@ -1248,6 +1249,9 @@
             const txt = (res && (res.brouillonTirets || res.texteTranscrit || res.text)) || '';
             if (txt && brouillonEl) {
                 brouillonEl.value = (brouillonEl.value ? brouillonEl.value.trimEnd() + '\n' : '') + txt.trim();
+                brouillonEl.dispatchEvent(new Event('input', { bubbles: true }));
+                brouillonEl.scrollTop = brouillonEl.scrollHeight;
+                brouillonEl.focus();
                 if (statusEl) statusEl.textContent = `✔ Audio transcrit avec succès (${labelSource}) — prêt pour « Générer le PC de A à Z ».`;
             } else if (statusEl) {
                 statusEl.textContent = (res && (res.error || res.message)) || '⚠ Transcription impossible : vérifiez votre clé Gemini dans Feuille 8 → Onglet 5 (Agent Contrôleur IA).';
@@ -1270,17 +1274,31 @@
         if (!dicteeInstance && IA && typeof IA.creerDicteeVocale === 'function') {
             dicteeInstance = IA.creerDicteeVocale({
                 lang: (langSel && langSel.value === 'ar-MA') ? 'ar-MA' : 'fr-FR',
-                onStart: () => {
-                    micRunningBrowser = true;
-                    if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter la dictée'; }
-                    if (statusEl) statusEl.textContent = '🎤 Dictée navigateur active — parlez clairement dans votre microphone...';
+                onStatus: (st) => {
+                    if (st === 'listening') {
+                        micRunningBrowser = true;
+                        if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Arrêter la dictée'; }
+                        if (statusEl) statusEl.textContent = '🎤 Dictée navigateur active — parlez clairement dans votre microphone...';
+                    } else if (st === 'waiting_speech') {
+                        if (statusEl) statusEl.textContent = '🎤 En attente de votre voix... parlez près du micro.';
+                    } else if (st === 'stopped') {
+                        micRunningBrowser = false;
+                        if (btn) { btn.classList.remove('recording'); btn.textContent = '🎤 Dictée vocale'; }
+                    }
                 },
-                onInterim: (txt) => {
-                    if (statusEl && txt) statusEl.textContent = `🎤 En cours : ${txt}`;
-                },
-                onFinal: (txt) => {
-                    if (brouillonEl && txt) {
-                        brouillonEl.value = (brouillonEl.value ? brouillonEl.value.trimEnd() + '\n- ' : '- ') + txt.trim();
+                onResult: ({ finalText, interimText }) => {
+                    if (interimText && statusEl) {
+                        statusEl.textContent = `🎤 En cours : ${interimText}`;
+                    }
+                    if (finalText && brouillonEl) {
+                        const clean = String(finalText).trim();
+                        if (clean) {
+                            const prefix = clean.startsWith('-') ? '' : '- ';
+                            brouillonEl.value = (brouillonEl.value ? brouillonEl.value.trimEnd() + '\n' : '') + prefix + clean;
+                            brouillonEl.dispatchEvent(new Event('input', { bubbles: true }));
+                            brouillonEl.scrollTop = brouillonEl.scrollHeight;
+                            if (statusEl) statusEl.textContent = '✔ Dictée ajoutée dans le brouillon — continuez à parler ou cliquez sur « Arrêter ».';
+                        }
                     }
                 },
                 onFallbackNeeded: (reason) => {

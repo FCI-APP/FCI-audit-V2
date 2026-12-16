@@ -17,7 +17,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Agent Contrôleur IA (AC) — FCI V2 -->
     <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
-    <script src="agent-controleur-ia.js?v=20261216-v2d"></script>
+    <script src="agent-controleur-ia.js?v=20261216-v2g"></script>
     <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
 
     <style>
@@ -1071,7 +1071,7 @@
                     </div>
                     <div class="ac-field" id="ac-admin-model-wrap" style="margin-bottom:0;">
                         <label for="ac-admin-model">Modèle IA</label>
-                        <input type="text" id="ac-admin-model" class="ac-input" value="gemini-3.5-flash-lite" placeholder="gemini-3.5-flash-lite">
+                        <input type="text" id="ac-admin-model" class="ac-input" value="gemini-2.5-flash-lite" placeholder="gemini-2.5-flash-lite">
                     </div>
                     <div class="ac-field" id="ac-admin-key-wrap" style="margin-bottom:0;">
                         <label for="ac-admin-apikey">Clé API secrète</label>
@@ -2365,7 +2365,7 @@
                 const p = String(provider || 'GEMINI').toUpperCase();
                 if (p === 'OPENAI') return 'gpt-4o-mini';
                 if (p === 'GROQ') return 'llama-3.3-70b-versatile';
-                return 'gemini-3.5-flash-lite';
+                return 'gemini-2.5-flash-lite';
             }
 
             function showMsg(kind, text) {
@@ -2491,7 +2491,7 @@
                 });
 
                 $('ac-admin-reset')?.addEventListener('click', async () => {
-                    const expertCfg = { mode: 'EXPERT_LOCAL', provider: 'GEMINI', model: 'gemini-3.5-flash-lite', apiKey: '', shareWithCollaborators: false };
+                    const expertCfg = { mode: 'EXPERT_LOCAL', provider: 'GEMINI', model: 'gemini-2.5-flash-lite', apiKey: '', shareWithCollaborators: false };
                     syncUI(expertCfg);
                     const res = await IA.saveHybridConfigToCloud(expertCfg);
                     showMsg('ok', (res && res.message) || 'Retour au Moteur Expert Barid local effectué.');
