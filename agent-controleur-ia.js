@@ -4118,10 +4118,58 @@
         });
     }
 
+    async function convertAudioBlobToWav16k(blob) {
+        try {
+            const AudioCtx = globalScope.AudioContext || globalScope.webkitAudioContext;
+            if (!AudioCtx || !blob || typeof blob.arrayBuffer !== 'function') return null;
+            const rawType = String(blob.type || '').toLowerCase();
+            // Convertir surtout les enregistrements micro WebM/Ogg vers WAV 16kHz mono (accepté 100% par tous les modèles Gemini)
+            if (rawType.includes('wav') || rawType.includes('mpeg') || rawType.includes('mp3')) return null;
+            const arrBuf = await blob.arrayBuffer();
+            const ctx = new AudioCtx();
+            let decoded;
+            try {
+                decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+            } finally {
+                try { ctx.close(); } catch (e) {}
+            }
+            if (!decoded || !decoded.length) return null;
+            // Downsample en 16 kHz mono PCM 16-bit
+            const targetRate = 16000;
+            const srcRate = decoded.sampleRate || 48000;
+            const ch0 = decoded.getChannelData(0);
+            const ratio = srcRate / targetRate;
+            const outLen = Math.max(1, Math.floor(ch0.length / ratio));
+            const wavBuf = new ArrayBuffer(44 + outLen * 2);
+            const view = new DataView(wavBuf);
+            const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + outLen * 2, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, targetRate, true);
+            view.setUint32(28, targetRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, outLen * 2, true);
+            for (let i = 0; i < outLen; i++) {
+                const s = Math.max(-1, Math.min(1, ch0[Math.min(ch0.length - 1, Math.floor(i * ratio))]));
+                view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            return new Blob([wavBuf], { type: 'audio/wav' });
+        } catch (e) {
+            return null;
+        }
+    }
+
     /**
      * Transcrit un fichier audio (note vocale WhatsApp / téléphone ou enregistrement micro direct)
-     * via Google Gemini Multimodal : comprend nativement la Darija marocaine, l'Arabe,
-     * le Français et le mélange Darija + Français, et retourne un brouillon en tirets en français professionnel.
+     * via Google Gemini Multimodal (ou Whisper si OpenAI/Groq) : comprend nativement la Darija marocaine,
+     * l'Arabe, le Français et le mélange Darija + Français, et retourne un brouillon en tirets en français professionnel.
      */
     async function transcrireAudioViaGemini(blobOrFile, options) {
         const opts = options || {};
@@ -4134,14 +4182,39 @@
         const cfg = Object.assign({}, runtimeState.hybridConfig, opts.overrideConfig || {});
         const apiKey = String(cfg.apiKey || '').trim();
         const provider = String(cfg.provider || 'GEMINI').toUpperCase();
-        if (!apiKey || provider !== 'GEMINI') {
+        if (!apiKey) {
             throw new Error(
-                'La transcription audio IA (Darija / Arabe / Français et import de notes vocales) nécessite Google Gemini activé dans Feuille 4 → Onglet 5 « Agent Contrôleur IA ».'
+                'Clé API IA non configurée. Activez votre clé dans Feuille 8 → Onglet 5 « Agent Contrôleur IA » ou utilisez « FR (Dictée directe navigateur) ».'
             );
         }
 
-        const mimeType = detectAudioMimeType(blobOrFile);
-        const base64Audio = await blobToBase64(blobOrFile);
+        // Support natif Whisper si le fournisseur configuré est OPENAI ou GROQ
+        if (provider === 'OPENAI' || provider === 'GROQ') {
+            const wavBlob = await convertAudioBlobToWav16k(blobOrFile);
+            const sendBlob = wavBlob || blobOrFile;
+            const fd = new FormData();
+            fd.append('file', sendBlob, wavBlob ? 'dictee.wav' : (blobOrFile.name || 'dictee.webm'));
+            fd.append('model', provider === 'GROQ' ? 'whisper-large-v3-turbo' : 'whisper-1');
+            const endpoint = provider === 'GROQ'
+                ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+                : 'https://api.openai.com/v1/audio/transcriptions';
+            const res = await fetchWithTimeout(endpoint, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${apiKey}` },
+                body: fd
+            }, 25000, `${provider} Whisper`);
+            if (!res.ok) throw new Error(`${provider} Audio HTTP ${res.status}`);
+            const wData = await res.json();
+            const txt = String((wData && wData.text) || '').trim();
+            if (!txt) throw new Error('Transcription vide.');
+            return { model: provider === 'GROQ' ? 'whisper-large-v3-turbo' : 'whisper-1', mimeType: sendBlob.type || 'audio/wav', langueDetectee: 'Audio transcrit', transcriptionOriginale: txt, brouillonTirets: `- ${txt}` };
+        }
+
+        // Convertir WebM/Opus micro -> WAV 16kHz mono universel (évite les rejets HTTP 400 audio/webm sur Gemini)
+        const wavConverted = await convertAudioBlobToWav16k(blobOrFile);
+        const audioToSend = wavConverted || blobOrFile;
+        const mimeType = wavConverted ? 'audio/wav' : detectAudioMimeType(blobOrFile);
+        const base64Audio = await blobToBase64(audioToSend);
         if (!base64Audio) throw new Error('Contenu audio vide.');
 
         const systemPrompt = [
@@ -4149,34 +4222,38 @@
             'Écoute attentivement cet enregistrement vocal d\'un contrôleur permanent.',
             'L\'enregistrement peut être parlé en DARIJA MAROCAINE, en ARABE, en FRANÇAIS, ou en MÉLANGE DARIJA + FRANÇAIS (code-switching marocain courant).',
             'Tu dois :',
-            '1) Comprendre 100 % des faits, chiffres, montants (DH/MAD), dates, noms de centres/régions, processus (Caisse/Finance, Transport/Acheminement, Traitement/Amana, Guichet, Sécurité, Valeurs, SI), anomalies, risques et recommandations évoqués.',
+            '1) Comprendre 100 % des faits, chiffres (POP, ECH, OK, KO, TC), montants (DH/MAD), dates, noms de centres/régions, processus, anomalies, risques et recommandations évoqués.',
             '2) Ne rien inventer qui ne soit pas dit dans l\'audio.',
             '3) Produire UNIQUEMENT un objet JSON valide avec ces 3 clés :',
             '   - "langueDetectee" : ex. "Darija marocaine + Français", "Français", "Arabe / Darija".',
             '   - "transcriptionOriginale" : transcription fidèle de ce qui a été dit.',
-            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête à être collée dans le brouillon GA V2 pour générer la fiche d\'alerte complète.'
+            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête pour la Fiche de Contrôle.'
         ].join(' ');
 
         const userInstruction = opts.langHint
             ? `Transcris et structure cet audio en tirets professionnels en français (indication langue : ${opts.langHint}).`
-            : 'Transcris fidèlement cet audio (Darija marocaine, Arabe et/ou Français) et produis les tirets en français prêts pour la fiche d\'alerte GA V2.';
+            : 'Transcris fidèlement cet audio (Darija marocaine, Arabe et/ou Français) et produis les tirets en français prêts pour la Fiche de Contrôle.';
 
-        const requestedModel = normalizeGeminiModelName(runtimeState.resolvedGeminiModel || cfg.model, 'gemini-2.5-flash');
+        // Pour l'audio multimodal, privilégier gemini-2.5-flash en priorité (meilleur support audio natif)
+        const preferredAudioModel = normalizeGeminiModelName(cfg.model, 'gemini-2.5-flash');
+        const requestedModel = /flash-lite/i.test(preferredAudioModel) ? 'gemini-2.5-flash' : preferredAudioModel;
         const triedModels = new Set();
         const errorLog = [];
 
-        const tryAudioModel = async (modelName, disableThinking = true) => {
+        const tryAudioModel = async (modelName, mode = 'fast_json') => {
             const cleanModel = normalizeGeminiModelName(modelName, '');
-            if (!cleanModel || triedModels.has(cleanModel + (disableThinking ? ':fast' : ':std'))) return null;
-            triedModels.add(cleanModel + (disableThinking ? ':fast' : ':std'));
+            const key = `${cleanModel}:${mode}`;
+            if (!cleanModel || triedModels.has(key)) return null;
+            triedModels.add(key);
 
             const isGen3Or4 = /^gemini-(?:3|4)/i.test(cleanModel);
             const isThinkingCapable = /^gemini-(?:2\.5|3|4)/i.test(cleanModel) && /flash/i.test(cleanModel);
-            const genConfig = { responseMimeType: 'application/json', maxOutputTokens: 900 };
-            if (!isGen3Or4) genConfig.temperature = 0.2;
-            if (disableThinking && isThinkingCapable) {
-                genConfig.thinkingConfig = { thinkingBudget: 0 };
+            const genConfig = { maxOutputTokens: 900 };
+            if (mode === 'fast_json') {
+                genConfig.responseMimeType = 'application/json';
+                if (isThinkingCapable) genConfig.thinkingConfig = { thinkingBudget: 0 };
             }
+            if (!isGen3Or4) genConfig.temperature = 0.2;
 
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
             let res;
@@ -4209,8 +4286,9 @@
                 try { const eb = await res.json(); detail = eb && eb.error && eb.error.message ? ` — ${eb.error.message}` : ''; } catch (e) {}
                 throw new Error(`Clé API Gemini refusée (HTTP ${res.status}${detail})`);
             }
-            if (res.status === 400 && disableThinking && isThinkingCapable) {
-                return tryAudioModel(cleanModel, false);
+            // Si HTTP 400 en mode fast_json (thinkingConfig ou responseMimeType refusé sur audio), retenter en mode plain
+            if (res.status === 400 && mode === 'fast_json') {
+                return tryAudioModel(cleanModel, 'plain');
             }
             if (!res.ok) {
                 let detail = '';
@@ -4226,14 +4304,12 @@
                 errorLog.push(`${cleanModel}: réponse vide`);
                 return null;
             }
-            runtimeState.resolvedGeminiModel = cleanModel;
-            try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(RESOLVED_MODEL_KEY, cleanModel); } catch (e) {}
             return { model: cleanModel, text: content };
         };
 
-        let result = await tryAudioModel(requestedModel, true);
+        let result = await tryAudioModel(requestedModel, 'fast_json');
         if (!result) {
-            const fallbackList = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+            const fallbackList = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
             try {
                 const listRes = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
                     method: 'GET',
@@ -4245,12 +4321,12 @@
                         .filter((m) => m && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
                         .map((m) => String(m.name || '').replace(/^models\//, ''))
                         .filter((n) => /^gemini-/i.test(n) && !/(embedding|tts|image|live|transcribe|robotics|computer-use)/i.test(n));
-                    liveModels.slice(0, 3).forEach((m) => { if (!fallbackList.includes(m)) fallbackList.unshift(m); });
+                    liveModels.slice(0, 3).forEach((m) => { if (!fallbackList.includes(m)) fallbackList.push(m); });
                 }
             } catch (e) {}
 
             for (let i = 0; i < fallbackList.length && !result; i++) {
-                result = await tryAudioModel(fallbackList[i], true);
+                result = await tryAudioModel(fallbackList[i], 'fast_json');
             }
         }
 

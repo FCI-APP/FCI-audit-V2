@@ -1257,7 +1257,15 @@
                 statusEl.textContent = (res && (res.error || res.message)) || '⚠ Transcription impossible : vérifiez votre clé Gemini dans Feuille 8 → Onglet 5 (Agent Contrôleur IA).';
             }
         } catch (err) {
-            if (statusEl) statusEl.textContent = '⚠ Erreur transcription audio : ' + (err.message || err);
+            if (statusEl) {
+                const errMsg = esc(err && err.message ? err.message : String(err));
+                statusEl.innerHTML = `<span style="color:#B91C1C;font-weight:700;">⚠ Erreur transcription audio : ${errMsg}</span> <button type="button" id="ac-switch-browser-mic" style="margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid #082567;background:#EFF6FF;color:#082567;font-weight:700;font-size:0.74rem;cursor:pointer;">🎤 Utiliser dictée directe FR</button>`;
+                document.getElementById('ac-switch-browser-mic')?.addEventListener('click', () => {
+                    const langSel = document.getElementById('ac-mic-lang');
+                    if (langSel) langSel.value = 'fr-FR';
+                    handleMicToggle();
+                });
+            }
         }
     }
 
@@ -1386,18 +1394,17 @@
         }
 
         if (langMode === 'GEMINI_MIC') {
-            const cfg = (IA && IA.getHybridConfig) ? IA.getHybridConfig() : {};
-            const geminiReady = Boolean(IA && IA.isCloudModeReady && IA.isCloudModeReady() && String(cfg.provider || '').toUpperCase() === 'GEMINI');
-            if (!geminiReady) {
-                // Bascule douce : si dictée navigateur supportée, proposer FR direct ou config Gemini
+            const cloudReady = Boolean(IA && IA.isCloudModeReady && IA.isCloudModeReady());
+            if (!cloudReady) {
+                // Bascule douce : si dictée navigateur supportée, proposer FR direct ou config IA Cloud
                 if (dicteeInstance && dicteeInstance.supported && langSel) {
                     langSel.value = 'fr-FR';
-                    if (statusEl) statusEl.textContent = 'ℹ️ Clé Gemini non configurée : bascule automatique sur la dictée directe navigateur (fr-FR). Pour Darija + FR via IA, configurez Gemini dans Feuille 8 → Onglet 5.';
+                    if (statusEl) statusEl.textContent = 'ℹ️ Clé IA Cloud non configurée : bascule automatique sur la dictée directe navigateur (fr-FR).';
                     dicteeInstance.setLang && dicteeInstance.setLang('fr-FR');
                     dicteeInstance.start();
                     return;
                 }
-                if (statusEl) statusEl.textContent = '⚠ Pour utiliser « Audio IA Darija + FR », enregistrez votre clé Gemini dans Feuille 8 (Gestion des Accès) → Onglet 5 (Agent Contrôleur IA).';
+                if (statusEl) statusEl.textContent = '⚠ Pour utiliser « Audio IA Darija + FR », enregistrez votre clé API dans Feuille 8 (Gestion des Accès) → Onglet 5 (Agent Contrôleur IA).';
                 return;
             }
             if (!recorderInstance || !recorderInstance.supported) {
