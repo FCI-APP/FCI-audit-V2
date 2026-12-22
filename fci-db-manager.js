@@ -1037,7 +1037,7 @@
             const incArr = Array.isArray(entrant) ? entrant : (entrant ? [entrant] : []);
             return mergeCollectionArrays(baseArr, incArr, 'idEncaisse');
         }
-        if (typeFiche === 'HISTORIQUE') {
+        if (typeFiche === 'HISTORIQUE' || typeFiche === 'HISTORIQUE_FC' || typeFiche === 'HISTORIQUE_FV') {
             const baseArr = Array.isArray(existant) ? existant : (existant ? [existant] : []);
             const incArr = Array.isArray(entrant) ? entrant : (entrant ? [entrant] : []);
             return mergeCollectionArrays(baseArr, incArr, 'id');
@@ -3230,10 +3230,17 @@
             } catch (e) {}
         })();
 
-        // Auto-archivage mensuel si un token d'archive est configuré
+        // Auto-archivage mensuel séparé par feuille (HISTORIQUE_FC / HISTORIQUE_FV)
         try {
+            const histType = feuilleVal === 'FC'
+                ? 'HISTORIQUE_FC'
+                : (feuilleVal === 'FV' ? 'HISTORIQUE_FV' : 'HISTORIQUE');
+            const histLabel = feuilleVal === 'FC'
+                ? 'Historique FC'
+                : (feuilleVal === 'FV' ? 'Historique FV' : 'Historique');
+            enregistrerArchiveLocaleV2(histType, histLabel, docId, [doc]);
             if (getGitHubToken()) {
-                archiverSurGitHub('HISTORIQUE', 'Historique', docId, [doc]).catch(() => {});
+                archiverSurGitHub(histType, histLabel, docId, [doc]).catch(() => {});
             }
         } catch (e) {}
 
