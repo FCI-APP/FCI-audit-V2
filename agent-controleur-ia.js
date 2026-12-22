@@ -4252,7 +4252,7 @@
             '3) Produire UNIQUEMENT un objet JSON valide avec ces 3 clés :',
             '   - "langueDetectee" : ex. "Darija marocaine + Français", "Français", "Arabe / Darija".',
             '   - "transcriptionOriginale" : transcription fidèle de ce qui a été dit.',
-            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête pour la Fiche de Contrôle. Si des chiffres de contrôle sont cités, écris-les impérativement sur la première ligne au format exact : "- POP : <n>, ECH : <n>, OK : <n>, KO : <n>" (en ne mettant que les valeurs effectivement citées dans l\'audio).'
+            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête pour la Fiche de Contrôle. RÈGLE DE FORMAT STRICT : chaque information doit être sur SA PROPRE LIGNE commençant par "- " (JAMAIS plusieurs éléments sur la même ligne, JAMAIS de répétition). Si des chiffres de contrôle sont cités, écris-les UNE SEULE FOIS, chacun sur sa propre ligne : "- POP : <n>", "- ECH : <n>", "- OK : <n>", "- KO : <n>" (uniquement ceux cités), sans les répéter ensuite sous forme de phrases ("Population totale...", "Taille de l\'échantillon...", etc.).'
         ].join(' ');
 
         const userInstruction = opts.langHint
@@ -4372,9 +4372,38 @@
             throw new Error(errorLog.length ? errorLog.slice(0, 2).join(' | ') : 'Échec de la transcription audio Gemini.');
         }
 
+        const formatBrouillonTiretsUniques = (rawTxt) => {
+            let s = String(rawTxt || '').trim();
+            if (!s) return '';
+            // Séparer les métriques collées sur une même ligne (ex: "- POP : 2300, ECH : 1400, OK : 280")
+            s = s.replace(/,\s*(?=(?:POP|ECH|OK|KO)\s*[:=])/gi, '\n- ');
+            // Séparer les tirets collés sur une même ligne (ex: "- Fait 1 - Fait 2")
+            s = s.replace(/([^\n])\s+-\s+(?=[A-ZÀ-Ÿ0-9])/g, '$1\n- ');
+            const lines = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            const hasPop = lines.some((l) => /^-?\s*POP\s*[:=]/i.test(l));
+            const hasEch = lines.some((l) => /^-?\s*ECH\s*[:=]/i.test(l));
+            const hasOk = lines.some((l) => /^-?\s*OK\s*[:=]/i.test(l));
+            const hasKo = lines.some((l) => /^-?\s*KO\s*[:=]/i.test(l));
+            const seen = new Set();
+            const out = [];
+            for (const rawLine of lines) {
+                const line = rawLine.startsWith('-') ? rawLine : `- ${rawLine}`;
+                const norm = line.toLowerCase().replace(/\s+/g, ' ').trim();
+                if (seen.has(norm)) continue;
+                // Supprimer les doublons verbeux des métriques déjà affichées en format court
+                if (hasPop && /^-\s*population\s+(?:totale\s+)?(?:identifi[eé]e\s*)?[:=]/i.test(line)) continue;
+                if (hasEch && /^-\s*(?:taille\s+de\s+l['’]\s*)?[eé]chantillon(?:\s+pr[eé]lev[eé])?\s*[:=]/i.test(line)) continue;
+                if (hasOk && /^-\s*(?:nombre\s+(?:de\s+|d['’])?)?(?:conformit[eé]s?|dossiers?\s+conformes?|conformes?)(?:\s+constat[eé]es?)?\s*[:=]/i.test(line)) continue;
+                if (hasKo && /^-\s*(?:nombre\s+(?:de\s+|d['’])?)?(?:non[\s-]?conformit[eé]s?|anomalies?|dossiers?\s+non[\s-]?conformes?)(?:\s+constat[eé]es?)?\s*[:=]/i.test(line)) continue;
+                seen.add(norm);
+                out.push(line);
+            }
+            return out.join('\n');
+        };
+
         const parsed = parseJsonRobust(result.text);
         if (parsed && (parsed.brouillonTirets || parsed.transcriptionOriginale)) {
-            const tirets = String(parsed.brouillonTirets || parsed.transcriptionOriginale || '').trim();
+            const tirets = formatBrouillonTiretsUniques(parsed.brouillonTirets || parsed.transcriptionOriginale || '');
             return {
                 model: result.model,
                 mimeType,
@@ -4383,12 +4412,13 @@
                 brouillonTirets: tirets
             };
         }
+        const formattedRaw = formatBrouillonTiretsUniques(result.text);
         return {
             model: result.model,
             mimeType,
             langueDetectee: 'Audio transcrit',
             transcriptionOriginale: result.text,
-            brouillonTirets: result.text
+            brouillonTirets: formattedRaw
         };
     }
 
