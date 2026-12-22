@@ -651,6 +651,7 @@
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                     <button type="button" class="btn btn-outline" style="padding:7px 12px; font-size:0.78rem;" onclick="if(window.FCIDatabase && FCIDatabase.configurerGitHubToken){FCIDatabase.configurerGitHubToken(); renderArchives12MoisModal();}"><i class="fa-solid fa-key"></i> Configurer Token GitHub (Archives V2)</button>
+                    <button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:0.78rem; background:#059669;" onclick="synchroniserArchivesGitHubAction()"><i class="fa-solid fa-cloud-arrow-up"></i> Sync BDD → GitHub (FC &amp; FV)</button>
                     <button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:0.78rem;" onclick="exporterArchives12MoisJSON()"><i class="fa-solid fa-file-export"></i> Backup JSON 12 mois</button>
                     <button type="button" id="btnInit12MoisSiege" class="btn btn-accent" style="padding:7px 12px; font-size:0.78rem; display:none;" onclick="initialiserDossiers12MoisAction()"><i class="fa-solid fa-folder-plus"></i> Initialiser 12 mois</button>
                 </div>
@@ -2051,14 +2052,28 @@
                         </div>
                         <div style="font-size:0.71rem; color:#64748B; margin-bottom:7px;"><i class="fa-regular fa-folder-open"></i> ${escapeHTML((typeof FCIDatabase !== 'undefined' && FCIDatabase.getGitHubConfig) ? FCIDatabase.getGitHubConfig().archiveFolder : 'archives')}/${escapeHTML(m.dossier)}</div>
                         <div class="month-counts">
-                            <span><strong>FC :</strong> ${m.fc}</span>
-                            <span><strong>FV :</strong> ${m.fv}</span>
+                            <span><strong>Archive FC :</strong> ${m.fc}</span>
+                            <span><strong>Archive FV :</strong> ${m.fv}</span>
                             <span><strong>Planif :</strong> ${m.planifications}</span>
                             <span><strong>Hist. :</strong> ${m.historique}</span>
                         </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        async function synchroniserArchivesGitHubAction() {
+            const msg = document.getElementById('archStatusMsg');
+            if (typeof FCIDatabase === 'undefined' || typeof FCIDatabase.archiverTouteLaBDDSurGitHub !== 'function') return;
+            if (msg) msg.textContent = '⏳ Synchronisation de toute la BDD (FC + FV + Planifications) vers GitHub Archives V2 en cours...';
+            const res = await FCIDatabase.archiverTouteLaBDDSurGitHub((done, total, p) => {
+                if (msg) msg.textContent = `⏳ Synchronisation GitHub Archives V2 : ${done}/${total} (${p || ''})...`;
+            });
+            if (msg) {
+                msg.style.color = (res && res.success) ? '#065F46' : '#DC2626';
+                msg.textContent = (res && res.message) || 'Synchronisation terminée.';
+            }
+            renderArchives12MoisModal();
         }
 
         function exporterArchives12MoisJSON() {

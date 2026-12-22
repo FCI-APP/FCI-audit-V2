@@ -834,26 +834,48 @@
         }
     }
 
-    // ==================== 4. QUALIFIER RISQUE ====================
-    async function handleQualifierRisque() {
+    // ==================== 4. RÉDIGER CONSTAT FCI ====================
+    async function handleRedigerConstatFCI() {
         const IA = window.AgentControleurIA;
-        const idx = getPrimaryPcIndex();
-        if (idx < 0) {
-            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle.');
+        const pts = getPoints();
+        if (pts.length === 0) {
+            showFeedback('warning', 'Aucun PC sélectionné', 'Chargez une fiche de contrôle ou cliquez sur Mode démo.');
             return;
         }
-        const snap = buildVirtualRecordFromPC(idx);
-        const res = await IA.qualifierRisque(snap, getWritingOptions());
-        const tc = parseFloat(snap.tauxConformite || 0);
-        const ko = parseInt(snap.nombreKo || 0, 10);
-        const niv = (res && res.niveauRisque) || (tc < 60 ? 'Critique' : (tc < 80 ? 'Élevé' : (tc < 95 ? 'Modéré' : 'Faible')));
-        const lvlCls = (niv === 'Critique' || niv === 'Élevé') ? 'critique' : (niv === 'Modéré' ? 'warning' : 'ok');
-        const risqueTxt = (res && res.risqueIdentifie) || snap.risqueIdentifie || 'Risque opérationnel et de conformité.';
-
-        showFeedback(lvlCls, `🎯 Qualification du risque — PC #${idx + 1} : Niveau ${esc(niv)}`,
-            `<strong>Indicateurs PC :</strong> POP=${snap.population} · ECH=${snap.echantillon} · OK=${snap.nombreOk} · KO=${ko} · <strong>TC=${snap.tauxConformite}%</strong><br>` +
-            `<strong>Risque référentiel :</strong> ${esc(snap.risqueIdentifie || '--')}<br>` +
-            `<strong>Analyse IA :</strong> ${esc(risqueTxt)}`);
+        const indices = getSelectedPcIndices();
+        const rawDraft = (document.getElementById('ac-brouillon-input')?.value || '').trim();
+        const btn = document.getElementById('ac-btn-constat');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Rédaction Constat...'; }
+        const t0 = Date.now();
+        try {
+            pushUndoSnapshot(indices, 'Rédaction Constat FCI');
+            const opts = Object.assign({}, getWritingOptions(), {
+                isFicheControle: true,
+                cloudDirective: 'Rédige UNIQUEMENT le Constat FCI en style Contrôle Permanent Senior / FRAP (fait objectivé, écart constaté, indicateurs POP/ECH/OK/KO/TC), sans répéter mot pour mot le brouillon et sans modifier ni la Recommandation ni l\'Avis du Chef de Centre.'
+            });
+            const outcomes = await Promise.all(indices.map(async (idx) => {
+                const snap = buildVirtualRecordFromPC(idx);
+                const notes = rawDraft
+                    ? enrichirBrouillonAvecContextePC(rawDraft, idx)
+                    : construireNotesAutoDepuisMetriquesPC(idx);
+                const res = await IA.genererFicheDepuisBrouillon(notes, opts);
+                return { idx, snap, res };
+            }));
+            let updated = 0;
+            for (const { idx, res } of outcomes) {
+                const patch = (res && res.patch) ? res.patch : (res || {});
+                const txt = (patch.constat || patch.description || '').trim();
+                if (txt && applyPatchToPC(idx, { description: txt })) updated++;
+            }
+            persistAndRefreshFC();
+            const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
+            showFeedback('ok', `📝 Constat FCI rédigé (${updated} PC · ${elapsedSec} s)`,
+                'Le <strong>Constat</strong> a été rédigé en style Audit Senior FCI. La <strong>Recommandation</strong> et l\'<strong>Avis du Chef de Centre</strong> restent intacts.');
+        } catch (err) {
+            showFeedback('critique', 'Erreur rédaction Constat FCI', esc(err.message || err));
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '📝 Rédiger Constat FCI'; }
+        }
     }
 
     // ==================== 5. RECOMMANDATION SMART ====================
@@ -1625,7 +1647,7 @@
 
         document.getElementById('ac-btn-generate-all')?.addEventListener('click', handleGenerateAll);
         document.getElementById('ac-btn-improve-manual')?.addEventListener('click', handleImproveManual);
-        document.getElementById('ac-btn-risk')?.addEventListener('click', handleQualifierRisque);
+        document.getElementById('ac-btn-constat')?.addEventListener('click', handleRedigerConstatFCI);
         document.getElementById('ac-btn-reco')?.addEventListener('click', handleRecommandationSMART);
         document.getElementById('ac-btn-quality')?.addEventListener('click', handleQualityCheck);
         document.getElementById('ac-btn-duplicates')?.addEventListener('click', handleDuplicatesCheck);
