@@ -1251,14 +1251,15 @@
             archiveFn('FC', entite || 'Controle', idMission || Date.now(), lotConstats)
                 .then(res => {
                     const p = (res && res.path) || (res && res.localArchive && res.localArchive.path) || '';
-                    if (p) {
-                        const statusEl = document.getElementById('searchStatus');
-                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('Archive V2')) {
-                            const ghOk = res && res.githubArchive && res.githubArchive.success;
-                            statusEl.innerText += ghOk
-                                ? ` | Archive V2 (Local + GitHub) : ${p}`
-                                : ` | Archive V2 : ${p}`;
-                        }
+                    const statusEl = document.getElementById('searchStatus');
+                    if (!statusEl) return;
+                    const gh = res && res.githubArchive;
+                    if (gh && gh.success) {
+                        statusEl.innerHTML += ` <span style="color:#059669;font-weight:700;">| ✓ GitHub Archives V2 : ${escapeHtml(p)}</span>`;
+                    } else if (!gh || gh.reason === 'NO_TOKEN') {
+                        statusEl.innerHTML += ` <span style="color:#D97706;font-weight:700;">| ⚠️ Archive locale OK (${escapeHtml(p)}), GitHub en attente (<a href="#" onclick="event.preventDefault(); if(window.FCIDatabase && FCIDatabase.configurerGitHubToken){ const t = FCIDatabase.configurerGitHubToken(); if(t && FCIDatabase.viderFileAttenteGitHub){ FCIDatabase.viderFileAttenteGitHub().then(r => { if(r && r.flushed > 0) alert('✅ ' + r.flushed + ' lot(s) synchronisé(s) vers GitHub Archives V2 !'); }); } }" style="color:#1D4ED8;text-decoration:underline;">Configurer Token GitHub</a>)</span>`;
+                    } else {
+                        statusEl.innerHTML += ` <span style="color:#DC2626;font-weight:700;">| ❌ Erreur GitHub Archives V2 : ${escapeHtml(gh.error || 'Échec sync')}</span>`;
                     }
                 })
                 .catch(() => {});

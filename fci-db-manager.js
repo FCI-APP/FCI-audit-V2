@@ -829,6 +829,7 @@
         if (clean) {
             localStorage.setItem(GITHUB_TOKEN_KEY, clean);
             try { sessionStorage.removeItem(GITHUB_PROMPT_DISMISSED_KEY); } catch (e) {}
+            setTimeout(() => { viderFileAttenteGitHub().catch(() => {}); }, 100);
         }
         return clean;
     }
@@ -1289,14 +1290,69 @@
         }
     }
 
+    const PENDING_GITHUB_QUEUE_KEY = 'fci_v2_archives_pending_github';
+
+    function ajouterFileAttenteGitHub(typeFiche, entite, identifiant, donnees) {
+        try {
+            const raw = localStorage.getItem(PENDING_GITHUB_QUEUE_KEY);
+            const q = raw ? JSON.parse(raw) : [];
+            const arr = Array.isArray(q) ? q : [];
+            arr.push({
+                typeFiche: String(typeFiche || 'FC').toUpperCase(),
+                entite: entite || '',
+                identifiant: identifiant || '',
+                donnees,
+                queuedAt: new Date().toISOString()
+            });
+            localStorage.setItem(PENDING_GITHUB_QUEUE_KEY, JSON.stringify(arr.slice(-50)));
+        } catch (e) {}
+    }
+
+    async function viderFileAttenteGitHub() {
+        const token = getGitHubToken();
+        if (!token) return { success: false, reason: 'NO_TOKEN', flushed: 0 };
+        let arr = [];
+        try {
+            const raw = localStorage.getItem(PENDING_GITHUB_QUEUE_KEY);
+            arr = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(arr) || arr.length === 0) return { success: true, flushed: 0 };
+        } catch (e) {
+            return { success: false, flushed: 0 };
+        }
+        const remaining = [];
+        let flushed = 0;
+        for (const item of arr) {
+            const res = await archiverSurGitHub(item.typeFiche, item.entite, item.identifiant, item.donnees).catch(() => ({ success: false }));
+            if (res && res.success) {
+                flushed++;
+            } else {
+                remaining.push(item);
+            }
+        }
+        try {
+            if (remaining.length > 0) localStorage.setItem(PENDING_GITHUB_QUEUE_KEY, JSON.stringify(remaining));
+            else localStorage.removeItem(PENDING_GITHUB_QUEUE_KEY);
+        } catch (e) {}
+        return { success: remaining.length === 0, flushed, remaining: remaining.length };
+    }
+
     async function archiverEnParalleleV2(typeFiche, entite, identifiant, donnees) {
         const localRes = enregistrerArchiveLocaleV2(typeFiche, entite, identifiant, donnees);
         let githubRes = null;
-        if (getGitHubToken()) {
+        const token = obtenirTokenPourSyncAuto();
+        if (token) {
             githubRes = await archiverSurGitHub(typeFiche, entite, identifiant, donnees).catch(err => ({
                 success: false,
                 error: err && err.message ? err.message : String(err)
             }));
+            if (githubRes && githubRes.success) {
+                viderFileAttenteGitHub().catch(() => {});
+            } else {
+                ajouterFileAttenteGitHub(typeFiche, entite, identifiant, donnees);
+            }
+        } else {
+            ajouterFileAttenteGitHub(typeFiche, entite, identifiant, donnees);
+            githubRes = { success: false, reason: 'NO_TOKEN', error: 'Token GitHub non configuré sur ce navigateur.' };
         }
         return {
             success: Boolean(localRes.success || (githubRes && githubRes.success)),
@@ -3417,6 +3473,7 @@
         archiverSurGitHub,
         enregistrerArchiveLocaleV2,
         archiverEnParalleleV2,
+        viderFileAttenteGitHub,
         archiverTouteLaBDDSurGitHub,
         supprimerDeArchiveGitHub,
         listerArchivesGitHub,
