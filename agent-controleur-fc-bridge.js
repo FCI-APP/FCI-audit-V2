@@ -236,15 +236,29 @@
         let fKo = ko;
 
         if (fEch === null && fOk !== null && fKo !== null) fEch = fOk + fKo;
+
+        // Contrôle d'intégrité strict : l'échantillon (ECH) ne peut jamais dépasser la population (POP)
+        if (fPop !== null && fEch !== null && fEch > fPop) {
+            return {
+                population: fPop,
+                echantillon: fEch,
+                nombreOk: fOk,
+                nombreKo: fKo,
+                tauxConformite: null,
+                echExceedsPop: true,
+                rawPop: fPop,
+                rawEch: fEch
+            };
+        }
+
         if (fEch !== null && fOk === null && fKo !== null) fOk = Math.max(0, fEch - fKo);
         if (fEch !== null && fKo === null && fOk !== null) fKo = Math.max(0, fEch - fOk);
         if (fPop === null && fEch !== null) fPop = fEch;
-        if (fPop !== null && fEch !== null && fEch > fPop) fPop = fEch;
         if (fEch !== null && fOk !== null && fOk > fEch) fOk = fEch;
         if (fEch !== null && fOk !== null) fKo = Math.max(0, fEch - fOk);
 
         const tc = (fEch && fEch > 0 && fOk !== null) ? ((fOk / fEch) * 100).toFixed(2) : null;
-        return { population: fPop, echantillon: fEch, nombreOk: fOk, nombreKo: fKo, tauxConformite: tc };
+        return { population: fPop, echantillon: fEch, nombreOk: fOk, nombreKo: fKo, tauxConformite: tc, echExceedsPop: false };
     }
 
     /**
@@ -571,6 +585,19 @@
             return;
         }
 
+        // Contrôle préalable : bloquer si ECH > POP dans le brouillon (saisie manuelle ou dictée vocale)
+        for (const idx of indices) {
+            const preCheck = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
+            if (preCheck && preCheck.echExceedsPop) {
+                showFeedback(
+                    'critique',
+                    '⛔ Génération bloquée : Échantillon supérieur à la Population',
+                    `L'échantillon saisi ou dicté (<strong>ECH = ${preCheck.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${preCheck.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.`
+                );
+                return;
+            }
+        }
+
         const btn = document.getElementById('ac-btn-generate-all');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Rédaction IA en cours...'; }
         const t0 = Date.now();
@@ -619,6 +646,26 @@
             });
 
             const outcomes = await Promise.all(tasks);
+            // Vérifier si l'IA Cloud a extrait un ECH > POP (ex: dictée en Darija ou toutes lettres) avant d'appliquer quoi que ce soit
+            for (const { idx, result, localMetrics } of outcomes) {
+                const cMet = (result && result.fcMetrics) ? result.fcMetrics : {};
+                const mergedRaw = {
+                    population: (localMetrics && localMetrics.population !== null) ? localMetrics.population : (cMet.population ?? null),
+                    echantillon: (localMetrics && localMetrics.echantillon !== null) ? localMetrics.echantillon : (cMet.echantillon ?? null),
+                    nombreOk: (localMetrics && localMetrics.nombreOk !== null) ? localMetrics.nombreOk : (cMet.nombreOk ?? null),
+                    nombreKo: (localMetrics && localMetrics.nombreKo !== null) ? localMetrics.nombreKo : (cMet.nombreKo ?? null)
+                };
+                const checked = completerMetriquesFC(mergedRaw, pts[idx] ? pts[idx].eval : null);
+                if (checked && checked.echExceedsPop) {
+                    showFeedback(
+                        'critique',
+                        '⛔ Génération bloquée : Échantillon supérieur à la Population',
+                        `L'échantillon saisi ou dicté (<strong>ECH = ${checked.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${checked.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.`
+                    );
+                    return;
+                }
+            }
+
             for (const { idx, result, localMetrics } of outcomes) {
                 const meta = (result && result._meta) ? result._meta : {};
                 if (meta.moteur) engineUsed = meta.moteur;
