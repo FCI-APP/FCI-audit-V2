@@ -5,12 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light only">
     <meta name="supported-color-schemes" content="light">
-    <title>FCI v1.0 - Feuille 4 : Fiche de la vérification des encaisses</title>
+    <title>FCI v2.0 — Feuille 4 : Fiche de la vérification des encaisses (FV) avec Agent Contrôleur IA (AC)</title>
     <!-- Protection de session FCI -->
     <script src="fci-auth.js?v=20261215-ga1"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="agent-controleur-ui.css?v=20261215-v2">
+    <script src="agent-controleur-ia.js?v=20261222-v2k"></script>
+    <script src="agent-controleur-livrables.js?v=20261215-v2"></script>
 
     <style>
         html, :root, body {
@@ -522,8 +525,54 @@
             .metrics-statut-row { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
         }
 
+        .ac-fv-pc-bar {
+            background: #F8FAFC;
+            border: 1.5px solid #BFDBFE;
+            border-left: 4px solid #003366;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+        }
+        .ac-fv-pc-context {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+            margin-top: 8px;
+            font-size: 0.75rem;
+        }
+        .ac-fv-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            color: #1E293B;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+        .ac-fv-chip-main {
+            background: #003366;
+            color: #FFFFFF;
+            border-color: #003366;
+            font-weight: 800;
+        }
+        .ac-fv-chip-lock {
+            background: #FEF3C7;
+            color: #92400E;
+            border-color: #FCD34D;
+            font-weight: 700;
+        }
+        .btn-ac-pc {
+            background: linear-gradient(135deg, #003366, #1D4ED8);
+            color: #FFFFFF;
+            border: 1px solid #002244;
+        }
+        .btn-ac-pc:hover { filter: brightness(1.08); }
+
         @media print {
-            .sidebar, .header-actions-wrapper, .pc-action-buttons, .modif-line-card, .plan-fv-card { display: none !important; }
+            .sidebar, .header-actions-wrapper, .pc-action-buttons, .modif-line-card, .plan-fv-card, .ac-panel { display: none !important; }
             .main-content { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }
         }
     </style>
@@ -872,6 +921,217 @@
             <div style="font-size: 0.85rem; font-weight: 700; color: var(--primary-blue);"><span id="selectedCountDisplay">0</span> point(s) sélectionné(s)</div>
         </div>
 
+        <!-- COPILOTE UNIVERSEL AGENT CONTRÔLEUR IA (AC) — ADAPTÉ MULTI-PC & MULTI-CONSTATS FV (FCI V2) -->
+        <section class="ac-panel" id="ac-copilot-panel" aria-label="Agent Contrôleur IA (AC) — Copilote Multi-PC & Multi-Constats Encaisses">
+            <div class="ac-panel-header">
+                <div class="ac-panel-brand">
+                    <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="Avatar officiel Agent Contrôleur IA (AC) — Barid Al-Maghrib" class="ac-avatar">
+                    <div>
+                        <div class="ac-panel-title">Agent Contrôleur IA (AC) — Copilote Multi-PC &amp; Multi-Constats FV (FCI V2)</div>
+                        <div class="ac-panel-subtitle">Gestion multi-PC &amp; multi-constats (POP · ECH · OK · KO · TC · Écarts d'encaisse DH/MAD · Constat · Recommandation) · Dictée FR / Darija &amp; import audio · Avis du Chef de Centre toujours facultatif et jamais modifié par l'IA.</div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="ac-engine-pill" id="ac-engine-badge">Moteur Expert Barid (100 % Intégré)</span>
+                    <button type="button" class="ac-btn ac-btn-ghost" id="ac-toggle-body" style="padding:5px 10px;font-size:0.76rem;">Réduire ▲</button>
+                </div>
+            </div>
+
+            <div class="ac-panel-body" id="ac-copilot-body">
+                <!-- Sélecteur de PC & Constat (Particularité Multi-PC + Multi-Constats de la FV) -->
+                <div class="ac-fv-pc-bar">
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label for="ac-fv-pc-select" style="font-size:0.78rem;font-weight:800;color:#003366;white-space:nowrap;">
+                            <i class="fa-solid fa-list-check"></i> PC &amp; Constat ciblé par AC :
+                        </label>
+                        <select id="ac-fv-pc-select" class="ac-input" style="flex:1;min-width:280px;padding:6px 10px;font-size:0.81rem;font-weight:700;border-color:#003366;"></select>
+                    </div>
+                    <div id="ac-fv-pc-context" class="ac-fv-pc-context"></div>
+                </div>
+
+                <!-- Paramètres de rédaction : Niveau & Style + Exemples FV -->
+                <div class="ac-form-grid" style="margin-bottom:10px;grid-template-columns:repeat(3,minmax(0,1fr));">
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-writing-level">Niveau rédactionnel souhaité</label>
+                        <select id="ac-writing-level" class="ac-input" style="padding:6px 9px;font-size:0.81rem;">
+                            <option value="SYNTHETIQUE">Niveau 1 — Synthétique / Flash (Faible)</option>
+                            <option value="STANDARD" selected>Niveau 2 — Standard / Opérationnel (Moyen)</option>
+                            <option value="APPROFONDI">Niveau 3 — Approfondi / Expert Direction (Fort)</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-writing-style">Style &amp; Format (Constat · Recommandation)</label>
+                        <select id="ac-writing-style" class="ac-input" style="padding:6px 9px;font-size:0.81rem;">
+                            <option value="AUTO" selected>Automatique (Varie entre les 6 styles &amp; formats)</option>
+                            <option value="FACTUEL">Style 1 — Direct &amp; Factuel (Terrain concis)</option>
+                            <option value="INSTITUTIONNEL">Style 2 — Institutionnel Fluide (Note officielle)</option>
+                            <option value="ANALYTIQUE">Style 3 — Analytique Structuré (Direction)</option>
+                            <option value="CHRONOLOGIQUE">Style 4 — Narratif &amp; Enquête (Séquentiel)</option>
+                            <option value="STRUCTURE_POINTS">Style 5 — Points Clés &amp; Puces (Exécutif)</option>
+                            <option value="AUDIT_FRAP">Style 6 — Normé Audit / Conformité (FRAP)</option>
+                        </select>
+                    </div>
+                    <div class="ac-field" style="margin-bottom:0;">
+                        <label for="ac-demo-select">Exemples FV Encaisses &amp; Processus (POP/ECH/OK/KO)</label>
+                        <div style="display:flex;gap:5px;">
+                            <select id="ac-demo-select" class="ac-input" style="padding:6px 8px;font-size:0.79rem;flex:1;"></select>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-demo-brouillon" style="padding:5px 9px;font-size:0.75rem;white-space:nowrap;">Charger</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ac-brouillon-wrap">
+                    <div class="ac-brouillon-label">
+                        <span>Brouillon rapide pour le Constat / PC ciblé (ex. « POP 45, ECH 30, OK 26, KO 4 — écart de caisse 1 250 DH... ») · Clavier, dictée FR/Darija ou import audio</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                            <span style="font-size:0.73rem;color:#92400E;font-weight:700;">Avis Chef de Centre : facultatif, jamais modifié par l'IA</span>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-clear-brouillon" style="padding:4px 10px;font-size:0.75rem;">Effacer</button>
+                        </div>
+                    </div>
+                    <textarea id="ac-brouillon-input" class="ac-textarea" rows="3" placeholder="Saisissez vos notes (tiret « - » initial facultatif) et chiffres (POP, ECH, OK, KO, écart DH/MAD), dictez au micro (FR ou Darija) ou importez une note vocale..."></textarea>
+                    <div id="ac-mic-status" class="ac-hint" style="margin-top:4px;min-height:16px;"></div>
+                    <div id="ac-mic-meter-wrap" style="display:none;margin-top:4px;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem;color:#082567;font-weight:700;">
+                        <span id="ac-mic-device-label">🎙 Micro actif</span>
+                        <select id="ac-mic-device-select" class="ac-input" style="display:none;width:auto;max-width:210px;padding:2px 6px;font-size:0.72rem;" title="Choisir le micro"></select>
+                        <div style="flex:1;min-width:110px;max-width:220px;height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden;border:1px solid #CBD5E1;">
+                            <div id="ac-mic-meter-fill" style="width:4%;height:100%;background:linear-gradient(90deg,#16A34A,#22C55E);transition:width 0.12s linear;"></div>
+                        </div>
+                        <span id="ac-mic-level-txt" style="font-size:0.72rem;color:#475569;">En écoute...</span>
+                    </div>
+
+                    <div class="ac-actions-bar">
+                        <button type="button" class="ac-btn ac-btn-primary" id="ac-btn-generate-all">
+                            ⚡ Générer le Constat de A à Z
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-gold" id="ac-btn-reformuler-toggle" title="Reformuler Constat, Recommandation, PC ou tous les PC &amp; Constats">
+                            🔄 Reformuler ▾
+                        </button>
+                        <div style="display:inline-flex;align-items:stretch;gap:4px;flex-wrap:wrap;">
+                            <select id="ac-mic-lang" class="ac-input" aria-label="Langue et mode de dictée vocale" style="width:auto;max-width:235px;padding:6px 8px;font-size:0.77rem;font-weight:700;border-color:#082567;background:#FFFDF2;">
+                                <option value="GEMINI_MIC" selected>Audio IA Darija + FR (Recommandé)</option>
+                                <option value="fr-FR">FR (Dictée directe navigateur)</option>
+                                <option value="ar-MA">Darija / Arabe (ar-MA navigateur)</option>
+                            </select>
+                            <button type="button" class="ac-btn ac-btn-mic" id="ac-btn-mic" title="Dicter vos constats d'encaisse au microphone">
+                                🎤 Dictée vocale
+                            </button>
+                        </div>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-import-audio" title="Importer une note vocale WhatsApp / téléphone (.ogg, .m4a, .mp3, .wav)">
+                            📎 Importer un audio vocal
+                        </button>
+                        <input type="file" id="ac-audio-file-input" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm,.aac,.amr" style="display:none;" />
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-improve-manual" title="Reformule et enrichit votre Constat et Recommandation saisis manuellement (sans toucher l'Avis Chef de Centre)">
+                            ✨ Améliorer ma saisie manuelle
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-risk" title="Qualifier le niveau de criticité du risque à partir de POP/ECH/OK/KO/TC et des écarts">
+                            🎯 Qualifier risque
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-reco" title="Proposer une Recommandation SMART adaptée aux encaisses et au TC">
+                            💡 Recommandation SMART
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-quality" title="Auditer la cohérence POP/ECH/OK/KO/TC et la qualité rédactionnelle avant Archivage">
+                            ✅ Contrôle qualité IA
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-duplicates" title="Scanner la BDD Encaisses pour détecter doublons et récurrences">
+                            🔍 Doublons &amp; Récurrences
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-suivi" title="Analyser l'avis du Chef de Centre (en lecture seule) et le TC pour proposer statut et note de suivi 2ᵉ contrôle">
+                            🔁 Aide suivi (2ᵉ contrôle)
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-coach-toggle" title="Poser une question métier à Agent Contrôleur IA">
+                            🎓 Coach Q&amp;R
+                        </button>
+                        <button type="button" class="ac-btn ac-btn-gold" id="ac-btn-dossier" title="Ouvrir le Centre de rapports et présentation (Word-PDF-PPT)">
+                            📄 Centre de rapports et présentation (Word-PDF-PPT)
+                        </button>
+                    </div>
+
+                    <!-- BARRE DES CONSIGNES VALIDÉES MÉMORISÉES PAR AC -->
+                    <div id="ac-active-proposals-bar" class="ac-active-proposals-bar" style="display:none;"></div>
+
+                    <!-- MENU « REFORMULER » ADAPTÉ FV -->
+                    <div id="ac-reformuler-panel" class="ac-reformuler-box" style="display:none;background:#EFF6FF;">
+                        <div class="ac-reformuler-head">
+                            <strong style="font-size:0.82rem;color:#1B365D;">🔄 Choisissez une action de reformulation (Avis Chef de Centre toujours préservé) :</strong>
+                            <span id="ac-reformuler-iter" style="font-size:0.75rem;font-weight:700;color:#1D4ED8;">Prêt à reformuler</span>
+                        </div>
+                        <div class="ac-reformuler-targets" style="margin-bottom:0;">
+                            <button type="button" class="ac-btn ac-btn-primary ac-ref-target-btn" data-ref-cible="CONSTAT">🔄 Constat</button>
+                            <button type="button" class="ac-btn ac-btn-primary ac-ref-target-btn" data-ref-cible="RECOMMANDATION">🔄 Recommandation</button>
+                            <button type="button" class="ac-btn ac-btn-gold ac-ref-target-btn" data-ref-cible="TOUT">⚡ Reformuler la cible</button>
+                            <button type="button" class="ac-btn ac-btn-gold ac-ref-target-btn" data-ref-cible="TOUS_PC">📋 Tous les PC &amp; Constats</button>
+                            <button type="button" class="ac-btn ac-btn-outline" id="ac-btn-open-chat" style="border-width:2px;font-weight:800;">
+                                💬 Proposer votre amélioration
+                            </button>
+                            <button type="button" class="ac-btn ac-btn-ghost" id="ac-btn-undo-reformuler" disabled title="Revenir à la version précédente">
+                                ↩ Version précédente
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ESPACE DE DIALOGUE INTERACTIF UTILISATEUR ↔ AGENT CONTRÔLEUR IA -->
+                    <div id="ac-chat-workspace" class="ac-chat-workspace" style="display:none;">
+                        <div class="ac-chat-header">
+                            <div class="ac-chat-header-id">
+                                <img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="AC" class="ac-chat-header-avatar">
+                                <div>
+                                    <div style="font-size:0.84rem;font-weight:800;">Dialogue direct avec Agent Contrôleur IA (AC) — Fiche Encaisses (FV)</div>
+                                    <div style="font-size:0.71rem;opacity:0.86;">Proposez vos améliorations en langage naturel puis cliquez sur « ✓ Valider » — AC met à jour le Constat ou la Recommandation en temps réel</div>
+                                </div>
+                            </div>
+                            <div class="ac-chat-header-controls">
+                                <select id="ac-chat-cible" class="ac-select" style="font-size:0.74rem;padding:4px 8px;background:#FFFFFF;color:#0F172A;min-width:145px;">
+                                    <option value="AUTO" selected>Cible : Auto (détectée)</option>
+                                    <option value="TOUT">Cible : Constat + Reco</option>
+                                    <option value="CONSTAT">Cible : Constat uniquement</option>
+                                    <option value="RECOMMANDATION">Cible : Recommandation</option>
+                                </select>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-toggle-chips" style="padding:4px 9px;font-size:0.73rem;">💡 20 idées rapides ▼</button>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-clear" style="padding:4px 9px;font-size:0.73rem;">Réinitialiser</button>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-close" style="padding:4px 9px;font-size:0.73rem;">✕</button>
+                            </div>
+                        </div>
+
+                        <div id="ac-chat-llm-banner" style="padding:7px 13px;font-size:0.75rem;border-bottom:1px solid #CBD5E1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+
+                        <div id="ac-chat-messages" class="ac-chat-messages"></div>
+
+                        <div class="ac-chat-composer">
+                            <div class="ac-directives-grid" id="ac-directives-chips" style="display:none;margin-top:0;margin-bottom:8px;"></div>
+                            <div class="ac-chat-input-row">
+                                <textarea id="ac-chat-input" class="ac-textarea" rows="2" style="font-size:0.83rem;" placeholder="Écrivez votre proposition d'amélioration à AC (ex : « Précise l'écart de 1 250 DH dans le constat et fixe un délai de régularisation de 24h dans la recommandation »)..."></textarea>
+                                <button type="button" class="ac-btn ac-btn-primary" id="ac-chat-validate" style="padding:10px 18px;font-size:0.85rem;white-space:nowrap;">
+                                    ✓ Valider
+                                </button>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px;">
+                                <span style="font-size:0.72rem;color:#64748B;">Astuce : <strong>Entrée</strong> pour valider (Maj+Entrée pour nouvelle ligne). L'Avis du Chef de Centre n'est jamais modifié.</span>
+                                <button type="button" class="ac-btn ac-btn-ghost" id="ac-chat-undo-inline" disabled style="padding:3px 9px;font-size:0.73rem;">↩ Annuler la dernière modif</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Zone Coach Métier Q&R (pliable) -->
+                <div class="ac-coach-box" id="ac-coach-panel" style="display:none;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <input type="text" id="ac-coach-input" class="ac-input" style="flex:1;min-width:220px;" placeholder="Posez une question métier (POP/ECH/TC, écarts de caisse, grille criticité, doublons, Word/PDF/PPT)...">
+                        <button type="button" class="ac-btn ac-btn-primary" id="ac-coach-ask">Demander à AC</button>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Quelle est la grille de qualification des risques ?">Grille de criticité</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Comment fonctionnent les doublons et récurrences multi-années ?">Doublons multi-années</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Quelle est la règle sur l'avis du chef de centre ?">Règle Avis Chef de Centre</button>
+                        <button type="button" class="ac-btn ac-btn-ghost ac-coach-chip" style="padding:3px 9px;font-size:0.74rem;" data-q="Comment utiliser les modèles de rapports Word PDF PPT ?">Modèles Word / PDF / PPT</button>
+                    </div>
+                    <div id="ac-coach-reply" class="ac-coach-reply" style="display:none;"></div>
+                </div>
+
+                <!-- Zone dynamique de retours AC -->
+                <div class="ac-feedback-zone" id="ac-feedback-zone"></div>
+            </div>
+        </section>
+
         <div id="pointsEvaluationsContainer"></div>
 
         <section class="summary-card" id="summaryCard" style="display: none;">
@@ -890,6 +1150,7 @@
     </main>
 
     <script src="fci-db-manager.js?v=20261215-v2"></script>
+    <script src="agent-controleur-fv-bridge.js?v=20261222-v2a"></script>
     <script>
         const CENTRES_PAR_REGION = {
             "SIEGE": [
@@ -3883,6 +4144,7 @@
             }
 
             updateKpisAndSummary();
+            window.dispatchEvent(new CustomEvent('fci-fv-rendered'));
         }
 
         function renderPoints() {
@@ -3910,6 +4172,7 @@
                             <div class="constat-header">
                                 <strong style="font-size: 0.85rem; color: var(--primary-blue);"><i class="fa-solid fa-pen-to-square"></i> Constat #${cIndex + 1}</strong>
                                 <div style="display: flex; align-items: center; gap: 10px;">
+                                    <button type="button" class="btn btn-sm btn-ac-pc" id="btnAcConstat-${pIndex}-${cIndex}" onclick="acSelectTargetForCopilot(${pIndex}, ${cIndex})" title="Cibler ce Constat dans Agent Contrôleur IA (AC)" style="padding:3px 9px;font-size:0.74rem;">🤖 AC IA</button>
                                     <span>TC (%) :</span>
                                     <span class="conformity-badge ${badgeClass}" id="constat-rate-badge-${pIndex}-${cIndex}">${c.rate.toFixed(1)} %</span>
                                     ${point.constats.length > 1 ? `<button type="button" class="btn-danger-icon" title="Retirer ce constat" onclick="removeConstat(${pIndex}, ${cIndex})"><i class="fa-solid fa-xmark"></i></button>` : ''}
@@ -3948,13 +4211,13 @@
 
                             <div class="form-group" style="margin-bottom: 12px;">
                                 <label>Constat / Anomalie observée *</label>
-                                <textarea class="form-control" rows="2" placeholder="Description du constat..." oninput="updateConstatText(${pIndex}, ${cIndex}, 'constatText', this.value)">${escapeHtml(c.constatText)}</textarea>
+                                <textarea id="constat-textarea-constat-${pIndex}-${cIndex}" class="form-control" rows="2" placeholder="Description du constat..." oninput="updateConstatText(${pIndex}, ${cIndex}, 'constatText', this.value)">${escapeHtml(c.constatText)}</textarea>
                             </div>
 
                             <div class="form-grid">
                                 <div class="form-group">
                                     <label>Recommandation *</label>
-                                    <textarea class="form-control" rows="2" placeholder="Recommandations..." oninput="updateConstatText(${pIndex}, ${cIndex}, 'recoText', this.value)">${escapeHtml(c.recoText)}</textarea>
+                                    <textarea id="constat-textarea-reco-${pIndex}-${cIndex}" class="form-control" rows="2" placeholder="Recommandations..." oninput="updateConstatText(${pIndex}, ${cIndex}, 'recoText', this.value)">${escapeHtml(c.recoText)}</textarea>
                                 </div>
                                 <div class="form-group">
                                     <label>Avis du chef de centre / responsable (Facultatif)</label>
@@ -3988,6 +4251,7 @@
                                 ${readOnlyBadgeFV}
                             </div>
                             <div class="pc-action-buttons">
+                                <button type="button" class="btn btn-sm btn-ac-pc" id="btnAcPCFV-${pIndex}" onclick="acSelectTargetForCopilot(${pIndex}, null)" title="Cibler ce PC dans Agent Contrôleur IA (AC)">🤖 AC IA</button>
                                 <button type="button" class="btn btn-sm btn-primary" id="btnArchiverPCFV-${pIndex}" onclick="archiverPointEncaisse(${pIndex})" title="Archiver uniquement ce point de contrôle dans la BDD"><i class="fa-solid fa-box-archive"></i> Archiver</button>
                                 <button type="button" class="btn btn-sm btn-warning" id="btnModifierPCFV-${pIndex}" onclick="modifierPointEncaisse(${pIndex})" ${disabledAttrFV} title="${canManageFV ? 'Met à jour uniquement ce point de contrôle dans la BDD avec le symbole stylo orange' : lockTipFV.replace(/"/g, '&quot;')}"><i class="fa-solid fa-pen"></i> Modifier</button>
                                 <button type="button" class="btn btn-sm btn-suivi" id="btnSuiviPCFV-${pIndex}" onclick="suiviPointEncaisse(${pIndex})" ${disabledAttrFV} title="${canManageFV ? 'Conserve la ligne initiale de ce point de contrôle sans modification et crée une nouvelle ligne de suivi dans la BDD' : lockTipFV.replace(/"/g, '&quot;')}"><i class="fa-solid fa-code-branch"></i> Suivi</button>
@@ -4010,7 +4274,23 @@
             });
 
             updateKpisAndSummary();
+            window.dispatchEvent(new CustomEvent('fci-fv-rendered'));
         }
+
+        window.getPointsFV = function () { return addedPoints; };
+        window.getMissionMetaFV = function () {
+            return {
+                region: normaliserRegion(document.getElementById('regionSite')?.value || ''),
+                site: document.getElementById('nomSite')?.value || '',
+                controleur: document.getElementById('nomControleur')?.value || '',
+                responsable: document.getElementById('nomResponsable')?.value || '',
+                typeControle: document.getElementById('typeControle')?.value || 'Vérification',
+                dateVerification: document.getElementById('dateVerification')?.value || '',
+                periodeDebut: document.getElementById('periodeDebut')?.value || '',
+                periodeFin: document.getElementById('periodeFin')?.value || '',
+                idMission: currentMissionId || ''
+            };
+        };
 
         function togglePointSelect(pIndex, isChecked) { addedPoints[pIndex].selected = isChecked; updateKpisAndSummary(); }
         function selectAllPoints() { addedPoints.forEach(p => p.selected = true); renderPoints(); }
@@ -4436,6 +4716,7 @@
                 return;
             }
             if (!validateCohérenceEchantillon([point])) return;
+            if (typeof window.acVerifyBeforeArchiveFV === 'function' && !window.acVerifyBeforeArchiveFV(pIndex)) return;
 
             const region = normaliserRegion(document.getElementById('regionSite').value);
             const site = document.getElementById('nomSite').value;
