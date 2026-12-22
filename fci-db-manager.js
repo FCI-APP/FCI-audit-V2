@@ -1161,6 +1161,41 @@
 
                     const result = await putRes.json();
                     console.info(`[FCI GitHub] Archivé : ${cheminGitHub} (${enveloppe.nbEnregistrements} enregistrements)`);
+
+                    // Générer en parallèle un fichier lisible .md (puce + point + retour à la ligne par date, sans virgules) pour les historiques FC / FV
+                    if ((typeFiche === 'HISTORIQUE_FC' || typeFiche === 'HISTORIQUE_FV' || typeFiche === 'HISTORIQUE') && Array.isArray(enveloppe.donnees)) {
+                        try {
+                            const mdPath = cheminGitHub.replace(/\.json$/i, '.md');
+                            const titre = typeFiche === 'HISTORIQUE_FC' ? 'Historique FC' : (typeFiche === 'HISTORIQUE_FV' ? 'Historique FV' : 'Historique');
+                            const fmtDate = (iso) => {
+                                try {
+                                    const d = new Date(iso);
+                                    return isNaN(d.getTime()) ? String(iso || '') : d.toLocaleString('fr-FR', { timeZone: 'Africa/Casablanca' });
+                                } catch (e) { return String(iso || ''); }
+                            };
+                            const mdLines = enveloppe.donnees.map(d => {
+                                const dt = fmtDate(d.date);
+                                const regSite = [d.regionConcernee || d.region, d.centreConcerne || d.site].filter(Boolean).join(' / ') || '--';
+                                const usr = [d.auteur || d.utilisateur, d.fonctionPar || d.auteurRole].filter(Boolean).join(' - ');
+                                const det = d.details || d.pc || '';
+                                return `- ${dt} — ${d.action || 'Action'} — ${regSite} — ${usr}${det ? ' : ' + det : ''}.`;
+                            });
+                            const mdContent = `# ${titre} — ${infoPeriode.tag} (FCI V2)\n\n${mdLines.join('\n')}\n`;
+                            const mdLecture = await lireFichierGitHub(cfg, token, mdPath).catch(() => ({ exists: false, sha: null }));
+                            const mdBody = {
+                                message: `[FCI ${titre} ${infoPeriode.dossier}] Mise à jour lisible (${mdLines.length} date(s))`,
+                                content: encodeBase64UTF8(mdContent),
+                                branch: cfg.branch
+                            };
+                            if (mdLecture && mdLecture.sha) mdBody.sha = mdLecture.sha;
+                            await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${mdPath}`, {
+                                method: 'PUT',
+                                headers,
+                                body: JSON.stringify(mdBody)
+                            }).catch(() => {});
+                        } catch (mdErr) {}
+                    }
+
                     return {
                         success: true,
                         path: cheminGitHub,
