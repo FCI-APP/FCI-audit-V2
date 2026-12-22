@@ -4252,7 +4252,7 @@
             '3) Produire UNIQUEMENT un objet JSON valide avec ces 3 clés :',
             '   - "langueDetectee" : ex. "Darija marocaine + Français", "Français", "Arabe / Darija".',
             '   - "transcriptionOriginale" : transcription fidèle de ce qui a été dit.',
-            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête pour la Fiche de Contrôle.'
+            '   - "brouillonTirets" : liste structurée en tirets ("- ...") rédigée en FRANÇAIS CLAIR ET PROFESSIONNEL, directement prête pour la Fiche de Contrôle. Si des chiffres de contrôle sont cités, écris-les impérativement sur la première ligne au format exact : "- POP : <n>, ECH : <n>, OK : <n>, KO : <n>" (en ne mettant que les valeurs effectivement citées dans l\'audio).'
         ].join(' ');
 
         const userInstruction = opts.langHint

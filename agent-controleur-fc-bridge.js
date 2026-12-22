@@ -267,23 +267,25 @@
         };
 
         const sep = `(?:\\s*(?:[:=,\\-]|est\\s+de|est|[eé]gale?\\s*[aà]?|de|d'|du|[aà])\\s*|\\s+)`;
+        const optUnit = `(?:\\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?|cas))?`;
+        const optParen = `(?:\\s*\\([^)]{1,18}\\))?`;
         const notNextOkKo = `(?!\\s*(?:ko|ok|conformes?|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)\\b)`;
         const pop = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:pop(?:ulation)?(?:\\s+totale)?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:au\s+total|en\s+population|global(?:e|ement)?)/i
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:(?:nombre|nb|nbr|nbre)\\s+(?:de\\s+|des\\s+|d')?)?(?:pop(?:ulation)?(?:\\s+totale)?)${optParen}(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?)\s*(?:au\s+total|en\s+population|global(?:e|ement)?)/i
         ]);
         const ech = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:ech(?:antillon)?|[eé]chantillons?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?|[eé]chantillonn[eé]s?)/i,
-            /(?:^|[^a-zA-ZÀ-ÿ0-9_])sur\s+(?:un\s+[eé]chantillon\s+de\s+)?(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|cas)?(?![a-zA-ZÀ-ÿ0-9_])/i
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:(?:nombre|nb|nbr|nbre)\\s+(?:de\\s+|des\\s+|d')?)?(?:ech(?:antillon)?|[eé]chantillons?)${optParen}(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+(?:\\s\\d{3})*)`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?)\s*(?:contr[oô]l[eé]s?|v[eé]rifi[eé]s?|examin[eé]s?|test[eé]s?|[eé]chantillonn[eé]s?)/i,
+            /(?:^|[^a-zA-ZÀ-ÿ0-9_])sur\s+(?:un\s+[eé]chantillon\s+de\s+)?(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?|cas)?(?![a-zA-ZÀ-ÿ0-9_])/i
         ]);
         let ok = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ok|conformes?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:conformes?|ok\b)/i
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:(?:nombre|nb|nbr|nbre)\\s+(?:de\\s+|des\\s+|d')?)?${optUnit.replace('(?:\\s*', '(?:')}\\s*(?:ok|conformes?)${optParen}(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?|cas)?\s*(?:sont\s+)?(?:conformes?|ok\b)/i
         ]);
         let ko = findNum([
-            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:nombre\\s+(?:de\\s+|d')?)?(?:ko|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
-            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?)?\s*(?:sont\s+)?(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
+            new RegExp(`(?:^|[^a-zA-ZÀ-ÿ0-9_])(?:(?:nombre|nb|nbr|nbre)\\s+(?:de\\s+|des\\s+|d')?)?${optUnit.replace('(?:\\s*', '(?:')}\\s*(?:ko|non[\\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)${optParen}(?![a-zA-ZÀ-ÿ0-9_])${sep}(\\d+)${notNextOkKo}`, 'i'),
+            /(\d+)\s*(?:dossiers?|op[eé]rations?|envois?|pi[eè]ces?|articles?|[eé]l[eé]ments?|cas)?\s*(?:sont\s+)?(?:ko\b|non[\s-]?conformes?|anomalies?|[eé]carts?|irr[eé]gularit[eé]s?)/i
         ]);
 
         // Expressions courtes « RAS », « 100% ok », « tout conforme »
@@ -583,20 +585,29 @@
 
             const tasks = indices.map(async (idx) => {
                 const metricsParsed = extraireChiffresFC(rawDraft, pts[idx] ? pts[idx].eval : null);
-                if (metricsParsed && (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0))) {
+                const hasOkOrKo = Boolean(metricsParsed && (metricsParsed.nombreOk !== null || metricsParsed.nombreKo !== null));
+                if (metricsParsed && hasOkOrKo && (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0))) {
                     lastMetricsParsed = metricsParsed;
                     applyPatchToPC(idx, null, metricsParsed);
                 }
 
                 const rec = buildVirtualRecordFromPC(idx);
+                const popDisp = (metricsParsed && metricsParsed.population !== null) ? metricsParsed.population : (rec.population || '--');
+                const echDisp = (metricsParsed && metricsParsed.echantillon !== null) ? metricsParsed.echantillon : (rec.echantillon || '--');
+                const okDisp = hasOkOrKo ? rec.nombreOk : '--';
+                const koDisp = hasOkOrKo ? rec.nombreKo : '--';
+                const tcDisp = hasOkOrKo ? `${rec.tauxConformite || '--'}%` : '--';
+
                 const autoFromMetrics = construireNotesAutoDepuisMetriquesPC(idx);
                 const isOnlyShortNumbers = rawDraft && rawDraft.replace(/[^a-zA-ZÀ-ÿ]/g, '').length < 18;
                 const draftToUse = !rawDraft
                     ? autoFromMetrics
                     : (isOnlyShortNumbers ? `${autoFromMetrics}\nPrécision contrôleur : ${rawDraft}` : rawDraft);
 
-                const enrichedDraft = enrichirBrouillonAvecContextePC(draftToUse, idx);
-                const fcDirective = `Rédige comme un Auditeur Interne & Contrôleur Permanent Senior de Barid Al-Maghrib (standards IIA / COSO / FRAP, niveau Direction Générale). INTERDICTION FORMELLE DE RÉPÉTER OU PARAPHRASER LE BROUILLON : élève chaque note brute en une analyse d'audit professionnelle approfondie (fait objectivé, écart au référentiel, cause racine probable, exposition au risque). Intègre avec élégance les indicateurs POP=${rec.population || '--'}, ECH=${rec.echantillon || '--'}, OK=${rec.nombreOk || '--'}, KO=${rec.nombreKo || '--'}, TC=${rec.tauxConformite || '--'}% dans le Constat et formule une Recommandation SMART complète (mesure immédiate, action préventive structurelle, responsable, délai impératif, justificatif probant de clôture). Ne renseigne JAMAIS l'avis du chef de centre.`;
+                const enrichedDraft = hasOkOrKo
+                    ? enrichirBrouillonAvecContextePC(draftToUse, idx)
+                    : `${String(draftToUse || '').trim()}\n[Contexte PC : ${rec.processus || 'Contrôle'} — ${rec.pc || rec.controle || ''} | POP=${popDisp}, ECH=${echDisp}]`;
+                const fcDirective = `Rédige comme un Auditeur Interne & Contrôleur Permanent Senior de Barid Al-Maghrib (standards IIA / COSO / FRAP, niveau Direction Générale). INTERDICTION FORMELLE DE RÉPÉTER OU PARAPHRASER LE BROUILLON : élève chaque note brute en une analyse d'audit professionnelle approfondie (fait objectivé, écart au référentiel, cause racine probable, exposition au risque). Intègre avec élégance les indicateurs POP=${popDisp}, ECH=${echDisp}, OK=${okDisp}, KO=${koDisp}, TC=${tcDisp} (ou ceux extraits du brouillon) dans le Constat et formule une Recommandation SMART complète (mesure immédiate, action préventive structurelle, responsable, délai impératif, justificatif probant de clôture). Ne renseigne JAMAIS l'avis du chef de centre.`;
                 const opts = Object.assign({}, baseOpts, {
                     isFicheControle: true,
                     cloudDirective: fcDirective,
@@ -615,21 +626,22 @@
                 if (meta.moteurLabel) engineLabel = meta.moteurLabel;
                 if (meta.fallbackReason && !fallbackReason) fallbackReason = meta.fallbackReason;
 
-                // Si le moteur Cloud a extrait des chiffres (ex: dictée vocale Darija / en toutes lettres) non captés localement, les appliquer !
-                let cloudMetricsToApply = null;
-                if (result && result.fcMetrics && (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0))) {
+                // Fusionner les chiffres locaux et ceux extraits par l'IA Cloud (priorité aux valeurs non-nulles)
+                let finalMetricsToApply = null;
+                if (indices.length === 1 || !(pts[idx] && pts[idx].eval && parseInt(pts[idx].eval.echantillon, 10) > 0)) {
+                    const cMet = (result && result.fcMetrics) ? result.fcMetrics : {};
                     const mergedRaw = {
-                        population: (localMetrics && localMetrics.population !== null) ? localMetrics.population : result.fcMetrics.population,
-                        echantillon: (localMetrics && localMetrics.echantillon !== null) ? localMetrics.echantillon : result.fcMetrics.echantillon,
-                        nombreOk: (localMetrics && localMetrics.nombreOk !== null) ? localMetrics.nombreOk : result.fcMetrics.nombreOk,
-                        nombreKo: (localMetrics && localMetrics.nombreKo !== null) ? localMetrics.nombreKo : result.fcMetrics.nombreKo
+                        population: (localMetrics && localMetrics.population !== null) ? localMetrics.population : (cMet.population ?? null),
+                        echantillon: (localMetrics && localMetrics.echantillon !== null) ? localMetrics.echantillon : (cMet.echantillon ?? null),
+                        nombreOk: (localMetrics && localMetrics.nombreOk !== null) ? localMetrics.nombreOk : (cMet.nombreOk ?? null),
+                        nombreKo: (localMetrics && localMetrics.nombreKo !== null) ? localMetrics.nombreKo : (cMet.nombreKo ?? null)
                     };
-                    cloudMetricsToApply = completerMetriquesFC(mergedRaw, pts[idx] ? pts[idx].eval : null);
-                    if (cloudMetricsToApply) lastMetricsParsed = cloudMetricsToApply;
+                    finalMetricsToApply = completerMetriquesFC(mergedRaw, pts[idx] ? pts[idx].eval : null);
+                    if (finalMetricsToApply) lastMetricsParsed = finalMetricsToApply;
                 }
 
                 const patch = (result && result.patch) ? result.patch : (result || {});
-                if (applyPatchToPC(idx, patch, cloudMetricsToApply)) updatedCount++;
+                if (applyPatchToPC(idx, patch, finalMetricsToApply)) updatedCount++;
             }
 
             persistAndRefreshFC();
