@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light only">
     <meta name="supported-color-schemes" content="light">
-    <title>FCI v1.0 - Feuille 7 : Guide d'utilisation</title>
+    <title>FCI v2.0 — Feuille 7 : Guide d'utilisation</title>
     <!-- Protection de session FCI (accès universel aux 41 comptes, sans restriction de licence) -->
     <script src="fci-auth.js?v=20261215-ga1"></script>
     <!-- FontAwesome v6.4.0 -->
@@ -13,7 +13,7 @@
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Données structurées du Guide (indépendantes de la BDD métier — consultation seule) -->
-    <script src="guide-data.js?v=20261215-ga1"></script>
+    <script src="guide-data.js?v=20261222-v2"></script>
 
     <style>
         html, :root, body {
@@ -489,7 +489,7 @@
             <div class="guide-header-top">
                 <div>
                     <h1><i class="fa-solid fa-book-open-reader" style="color:var(--accent);"></i> Feuille 7 : Guide d'utilisation</h1>
-                    <p>Manuel pratique interactif de l'application Fiche de Contrôle Intelligente (FCI v1.0) — Barid Al-Maghrib. Basé sur le fonctionnement réel du code source pour les 41 comptes.</p>
+                    <p>Manuel pratique interactif de l'application Fiche de Contrôle Intelligente (FCI v2.0 — avec Agent Contrôleur IA) — Barid Al-Maghrib. Basé sur le fonctionnement réel du code source pour les 41 comptes.</p>
                     <div class="header-badges">
                         <span class="h-pill h-pill-gold"><i class="fa-solid fa-users"></i> Commun aux 41 comptes (Accès universel)</span>
                         <span class="h-pill h-pill-readonly"><i class="fa-solid fa-lock"></i> Consultation seule · Zéro modification BDD</span>
@@ -1661,7 +1661,7 @@
                             img.style.height = 'auto';
                         }
                     }
-                    const docHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="fr"><head><meta charset="utf-8"><title>Guide d'utilisation FCI v1.0</title><style>
+                    const docHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="fr"><head><meta charset="utf-8"><title>Guide d'utilisation FCI v2.0</title><style>
                         body{font-family:Calibri,Arial,sans-serif;color:#1E293B;font-size:10.5pt;line-height:1.45;}
                         h1,h2,h3,h4{color:#003366;}
                         table{border-collapse:collapse;width:100%;margin:8px 0 14px;}
@@ -1670,9 +1670,9 @@
                         .legend-num{display:inline-block;background:#A21CAF;color:#FFFFFF;font-weight:bold;padding:1px 6px;border-radius:10px;margin-right:5px;}
                         .annotated-box{border:1px solid #CBD5E1;padding:10px;margin:10px 0;background:#F8FAFC;}
                     </style></head><body>
-                        <h1>Guide d'utilisation officiel — Fiche de Contrôle Intelligente (FCI v1.0)</h1>
+                        <h1>Guide d'utilisation officiel — Fiche de Contrôle Intelligente (FCI v2.0)</h1>
                         <p><strong>Direction Contrôle Générale — Division Contrôle Permanent · Barid Al-Maghrib</strong><br>
-                        Version ${esc(DATA.meta?.version || '1.4')} · Mis à jour le ${esc(DATA.meta?.dateMiseAJour || '')} · Réalisé par : AIT BABA ISMAIL — Contrôleur Permanent, Région Marrakech</p>
+                        Version ${esc(DATA.meta?.version || '2.0')} · Mis à jour le ${esc(DATA.meta?.dateMiseAJour || '')} · Réalisé par : AIT BABA ISMAIL — Contrôleur Permanent, Région Marrakech</p>
                         <hr>
                         ${clone.innerHTML}
                     </body></html>`;

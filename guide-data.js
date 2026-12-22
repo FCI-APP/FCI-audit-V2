@@ -1,16 +1,16 @@
 /**
- * FCI v1.0 — Base de contenu structurée du « Guide d'utilisation » (Consultation seule)
+ * FCI v2.0 — Base de contenu structurée du « Guide d'utilisation » (Consultation seule)
  * Direction Contrôle Générale — Division Contrôle Permanent — Barid Al-Maghrib
- * Version 1.4 — 15 décembre 2026 (Captures d'écran annotées, Mode démo, Permissions 4-parties, Historique nominatif & Archives 12 mois)
+ * Version 2.0 — 22 décembre 2026 (Agent Contrôleur IA FC & FV Multi-PC/Multi-Constats, Dictée FR/Darija, Blocage rouge ECH > POP & Archives parallèles FC/FV)
  */
 (function () {
     'use strict';
 
     window.FCIGuideData = {
     "meta": {
-        "version": "1.4",
-        "dateMiseAJour": "15 décembre 2026",
-        "application": "Fiche de Contrôle Intelligente (FCI) v1.0",
+        "version": "2.0",
+        "dateMiseAJour": "22 décembre 2026",
+        "application": "Fiche de Contrôle Intelligente (FCI) v2.0",
         "organisme": "Direction Contrôle Générale — Division Contrôle Permanent · Barid Al-Maghrib",
         "nbComptes": 41
     },
@@ -1276,6 +1276,10 @@
                 {
                     "zone": "KPI, Cartes PC & Synthèse globale",
                     "desc": "4 KPI (TC Moyen Centre, Clôturés, Non Clôturés, En cours), onglets processus (Contrôleur si >1 processus), cartes PC avec 5 boutons individuels et encadré final « Taux moyen du centre & Avis global »."
+                },
+                {
+                    "zone": "Agent Contrôleur IA (AC) — Copilote Multi-PC",
+                    "desc": "Panneau IA intégré au-dessus des PC : sélecteur de PC ciblé (un PC précis ou Tous les PC), brouillon rapide, dictée vocale FR/Darija & import audio, rédaction Audit Senior (Constat & Recommandation SMART) et contrôle qualité avant archivage."
                 }
             ],
             "illustration": {
@@ -1399,6 +1403,62 @@
                     ],
                     "conditions": "Confirmation obligatoire",
                     "effet": "ATTENTION : appelle FCIDatabase.viderDonneesEspace(\"FC\" ou \"SUIVI_PLANIF_FC\") qui purge (Admin) ou masque (autres comptes) la BDD FC."
+                },
+                {
+                    "nom": "🤖 AC IA (sur chaque carte PC)",
+                    "role": "Cible immédiatement le PC correspondant dans le panneau Agent Contrôleur IA (AC) pour rédiger, reformuler ou contrôler sa qualité.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "⚡ Générer le PC de A à Z",
+                    "role": "Extrait POP, ECH, OK, KO, TC (%) depuis le brouillon (saisie ou dictée vocale FR/Darija) et rédige Constat + Recommandation SMART en style Audit Senior. Bloque en rouge si ECH > POP.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "📝 Rédiger Constat FCI",
+                    "role": "Rédige ou enrichit uniquement le Constat FCI à partir du brouillon et de POP/ECH/OK/KO/TC, sans modifier la Recommandation ni l’Avis du Chef de Centre.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "💡 Recommandation SMART",
+                    "role": "Propose et applique une Recommandation SMART adaptée au processus et au TC (%), sans modifier l’Avis du Chef de Centre.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "✨ Améliorer ma saisie manuelle / 🔄 Reformuler",
+                    "role": "Reformule et élève votre saisie manuelle (Constat, Recommandation, PC ou Tous les PC) avec bouton « ↩ Version précédente ».",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "💬 Proposer votre amélioration (✓ Valider)",
+                    "role": "Dialogue interactif avec AC : cliquez sur « ✓ Valider » pour appliquer immédiatement la modification ciblée sur le Constat ou la Recommandation, avec annulation « ↩ Version précédente ».",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "🎤 Dictée vocale (FR / Darija) & 📎 Import audio",
+                    "role": "Transcrit la voix ou une note vocale WhatsApp/téléphone (Audio IA Darija+FR via gemini-3.1-flash-lite-preview ou dictée directe FR) à raison d’un élément par ligne (« - ... ») sans répétition.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "✅ Contrôle qualité IA / 🔍 Doublons / 🔁 Aide suivi",
+                    "role": "Vérifie la cohérence mathématique (POP/ECH/OK/KO/TC) avant archivage, détecte les récurrences multi-années en BDD et assiste le suivi 2ᵉ contrôle (Avis Chef de Centre lu en lecture seule).",
+                    "profils": [
+                        "ALL"
+                    ]
                 }
             ],
             "champs": [
@@ -1463,6 +1523,20 @@
                         "Cliquez sur « Modifier » pour corriger l’enregistrement existant, OU cliquez sur « Suivi » pour conserver le constat initial et ajouter une nouvelle ligne historisée."
                     ],
                     "resultat": "En BDD, la ligne porte le tag « Modifié » (cas Modifier) ou une nouvelle ligne « Suivi » apparaît à la nouvelle date (cas Suivi)."
+                },
+                {
+                    "titre": "Utiliser l’Agent Contrôleur IA (AC) sur la Fiche de Contrôle (FC)",
+                    "profils": [
+                        "ALL"
+                    ],
+                    "etapes": [
+                        "Sélectionnez le PC cible dans le sélecteur « Point de Contrôle (PC) ciblé par AC » (ou cliquez sur « 🤖 AC IA » directement sur une carte PC).",
+                        "Saisissez vos notes dans le brouillon (tiret « - » initial facultatif), dictez au micro (FR / Darija) ou importez un fichier audio.",
+                        "Cliquez sur « ⚡ Générer le PC de A à Z » (ou « 📝 Rédiger Constat FCI » / « 💡 Recommandation SMART »). Si ECH > POP, un message rouge bloque l’opération jusqu’à correction.",
+                        "Ajustez au besoin via « 🔄 Reformuler » ou « 💬 Proposer votre amélioration » (« ✓ Valider » applique en direct, « ↩ Version précédente » annule).",
+                        "Vérifiez que l’Avis du Chef de Centre (facultatif) reste intact, puis cliquez sur « Archiver » : le PC est enregistré simultanément dans la BDD et dans l’Archive FCI V2 (FC_AAAA-MM.json)."
+                    ],
+                    "resultat": "Rédaction Audit Senior rapide (gemini-3.1-flash-lite-preview + cache) et archivage parallèle BDD + Archive FCI V2."
                 }
             ],
             "erreursPrecautions": [
@@ -1489,6 +1563,18 @@
                     "titre": "Alerte « Aucune modification détectée sur ce point de contrôle. »",
                     "detail": "Vous avez cliqué sur Modifier ou Suivi sans changer aucune valeur du PC chargé depuis la BDD.",
                     "solution": "Modifiez au moins un champ (date, statut, chiffres ou texte) avant de valider."
+                },
+                {
+                    "type": "erreur",
+                    "titre": "Blocage en rouge : Échantillon supérieur à la Population (ECH > POP)",
+                    "detail": "En saisie manuelle comme en dictée vocale / génération IA, si ECH > POP, un message rouge bloque le calcul ou la génération.",
+                    "solution": "Corrigez ECH ou POP afin que ECH soit toujours inférieur ou égal à POP, puis relancez « Générer »."
+                },
+                {
+                    "type": "precaution",
+                    "titre": "Préservation stricte de l’Avis du Chef de Centre",
+                    "detail": "L’Avis du Chef de Centre / Responsable est facultatif et saisi exclusivement par le Chef de Centre : Agent Contrôleur IA ne le remplit ni ne le modifie jamais.",
+                    "solution": "Laissez ce champ libre lors de la génération IA ou saisissez-y uniquement l’avis recueilli auprès du responsable."
                 }
             ]
         },
@@ -1542,6 +1628,10 @@
                 {
                     "zone": "Cartes PC (multi-constats) & Synthèse globale",
                     "desc": "Chaque PC peut contenir un ou plusieurs constats (« Ajouter un autre constat à ce point »), avec 5 actions par PC et synthèse globale du centre."
+                },
+                {
+                    "zone": "Agent Contrôleur IA (AC) — Copilote Multi-PC & Multi-Constats FV",
+                    "desc": "Panneau IA adapté à la particularité FV (plusieurs PC et plusieurs constats par PC) : ciblage d’un constat précis (PC #i · Constat #j), de tout un PC ou de toute la fiche, extraction POP/ECH/OK/KO/TC et écarts d’encaisse (DH/MAD)."
                 }
             ],
             "illustration": {
@@ -1682,6 +1772,41 @@
                     ],
                     "conditions": "≥ 1 filtre pour BDD",
                     "effet": "Recharge les constats FV existants ou imprime la fiche."
+                },
+                {
+                    "nom": "🤖 AC IA (sur chaque PC et sur chaque Constat)",
+                    "role": "Cible soit l’ensemble des constats d’un PC (PC #i), soit un constat précis (PC #i · Constat #j) dans le panneau Agent Contrôleur IA.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "⚡ Générer le Constat de A à Z",
+                    "role": "Extrait POP, ECH, OK, KO, TC (%) et les montants / écarts de caisse ou d’encaisse (DH/MAD) puis rédige Constat + Recommandation SMART en style Audit Senior. Bloque en rouge si ECH > POP.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "📝 Rédiger Constat FCI / 💡 Recommandation SMART",
+                    "role": "Boutons spécialisés FCI (Constats & Recommandations, sans risque) pour générer ou affiner séparément le Constat ou la Recommandation SMART sans toucher à l’Avis du Chef de Centre.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "💬 Proposer votre amélioration (✓ Valider)",
+                    "role": "Applique directement votre consigne sur le Constat ou la Recommandation ciblé(e) avec surbrillance verte et annulation « ↩ Version précédente ».",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "🎤 Dictée vocale (FR / Darija) & 📎 Import audio",
+                    "role": "Transcription audio Darija/FR (gemini-3.1-flash-lite-preview) ou navigateur, un élément par ligne (« - ... ») sans répétition des chiffres ni des phrases.",
+                    "profils": [
+                        "ALL"
+                    ]
                 }
             ],
             "champs": [
@@ -1742,6 +1867,20 @@
                         "Cliquez sur « Archiver » sur chaque PC vérifié."
                     ],
                     "resultat": "Les constats sont enregistrés en BDD (constatsEncaisses), synchronisés immédiatement sur la base Cloud sécurisée, et la planification FV passe en statut Clôturé."
+                },
+                {
+                    "titre": "Utiliser l’Agent Contrôleur IA (AC) Multi-PC & Multi-Constats sur la FV",
+                    "profils": [
+                        "ALL"
+                    ],
+                    "etapes": [
+                        "Ajoutez un ou plusieurs PC depuis Encaisses.json et, si besoin, plusieurs constats sur un même PC (« Ajouter un autre constat à ce point »).",
+                        "Choisissez la cible dans « PC & Constat ciblé par AC » (un constat précis « PC #1 · Constat #2 », tout un PC « 📌 Tout le PC #1 », ou toute la fiche « 📋 Tous les PC & Constats ») ou cliquez sur « 🤖 AC IA » sur la carte souhaitée.",
+                        "Saisissez ou dictez vos observations avec les chiffres (POP, ECH, OK, KO) et les écarts d’encaisse (ex. « écart de caisse de 1 250 DH »), puis cliquez sur « ⚡ Générer le Constat de A à Z ».",
+                        "En cas de ECH > POP, un message rouge bloque la génération jusqu’à correction.",
+                        "Cliquez sur « Archiver » sur le PC : les constats FV sont enregistrés en parallèle dans la BDD et dans l’Archive FCI V2 (FV_AAAA-MM.json, au même format que FC_AAAA-MM.json)."
+                    ],
+                    "resultat": "Chaque constat d’encaisse est rédigé en style Audit Senior FCI, l’Avis du Chef de Centre reste intact, et l’archive FV_AAAA-MM.json est synchronisée avec la BDD."
                 }
             ],
             "erreursPrecautions": [
@@ -1768,6 +1907,12 @@
                     "titre": "Limites connues sur FV (Export Excel & 2 PC de Encaisses.json)",
                     "detail": "(1) Le bouton « Exporter Excel » de la Feuille 4 rencontre une limite technique ; exportez depuis la Feuille 5 (BDD) ou imprimez en PDF. (2) Dans la sélection en cascade d’Encaisses.json, 2 PC partageant le même intitulé de contrôle (versements EMS-Chronopost et chèques bancaires compte BAM) pointent actuellement sur le premier PC du même intitulé : précisez le détail dans le texte du Constat si besoin.",
                     "solution": "Utilisez « Ajouter un autre constat à ce point » sur le contrôle concerné pour documenter distinctement chaque type de versement."
+                },
+                {
+                    "type": "erreur",
+                    "titre": "Blocage en rouge : Échantillon supérieur à la Population (ECH > POP)",
+                    "detail": "Si ECH > POP dans le brouillon, la dictée vocale ou la saisie manuelle d’un constat FV, un message rouge bloque l’opération.",
+                    "solution": "Ajustez ECH ≤ POP avant de relancer la génération ou la sauvegarde."
                 }
             ]
         },
@@ -1958,6 +2103,20 @@
                     ],
                     "conditions": "Toujours actif",
                     "effet": "Télécharge une sauvegarde brute FCI_BDD_Backup_AAAA-MM-JJ.json de votre périmètre complet (ignore les filtres écran)."
+                },
+                {
+                    "nom": "Archives (12 mois) & Sync BDD → GitHub (FC & FV)",
+                    "role": "Affiche l’état mensuel symétrique Archive FC (FC_AAAA-MM.json) et Archive FV (FV_AAAA-MM.json), permet de configurer le Token GitHub et de synchroniser toute la BDD vers GitHub Archives V2 en 1 clic.",
+                    "profils": [
+                        "ALL"
+                    ]
+                },
+                {
+                    "nom": "🤖 Assistant IA BDD",
+                    "role": "Analyse, recherche intelligente et synthèse multi-critères directement sur les données centralisées FC et FV.",
+                    "profils": [
+                        "ALL"
+                    ]
                 }
             ],
             "champs": [
@@ -2013,6 +2172,12 @@
                     "titre": "Pas de bouton « Réinitialiser les filtres » dédié",
                     "detail": "Pour remettre rapidement les 8 filtres à « Tous », utilisez le bouton « Actualiser » (en-tête) ou repositionnez chaque liste sur sa première option.",
                     "solution": "Pour une restauration ciblée d’un compte depuis un fichier JSON ou un snapshot Cloud, utilisez la Feuille 8 (Onglet 2) en compte Administrateur."
+                },
+                {
+                    "type": "info",
+                    "titre": "Synchronisation parallèle vers GitHub Archives V2 (FC & FV)",
+                    "detail": "Si le Token GitHub (fci_v2_github_pat) n’est pas encore saisi sur un navigateur, les archives locales sont conservées en file d’attente et un lien « Configurer Token GitHub » apparaît en FC/FV ainsi que le bouton « Sync BDD → GitHub (FC & FV) » dans le modal Archives de la BDD.",
+                    "solution": "Configurez votre Fine-grained PAT (Contents: Read & Write sur FCI-APP/FCI-audit-V2-archives) pour activer l’envoi automatique."
                 }
             ]
         },
@@ -2210,6 +2375,13 @@
                     ],
                     "conditions": "Confirmation obligatoire",
                     "effet": "ATTENTION CRITIQUE : ce bouton appelle le vidage global ALL de la BDD (suppression définitive 41 comptes en Admin, ou masquage sur TOUTES les feuilles en non-Admin) et ne se limite pas à l’affichage du TDB."
+                },
+                {
+                    "nom": "🤖 Assistant IA TDB & 7 Graphiques/Tableaux V2",
+                    "role": "Active les 7 graphiques et tableaux de pilotage TDB V2 et fournit une synthèse exécutive IA instantanée des taux de conformité et anomalies FC/FV.",
+                    "profils": [
+                        "ALL"
+                    ]
                 }
             ],
             "champs": [
@@ -2355,6 +2527,10 @@
                 {
                     "zone": "Onglet 4 — Gestion des mots de passe (41 comptes)",
                     "desc": "Espace exclusif Administrateur listant tous les 41 comptes (admin-siege + 40 collaborateurs) avec barre de recherche et filtre par affectation. Devant chaque compte figurent deux cellules (« Ancien mot de passe » et « Nouveau mot de passe » avec bouton œil et générateur de mot de passe fort), le bouton de confirmation « Valider » et l’indicateur vert « Mot de passe a été changé » horodaté, ainsi qu’un bouton d’export Excel des mots de passe modifiés dans la session."
+                },
+                {
+                    "zone": "Onglet 5 : Agent Contrôleur IA (Admin IA Cloud)",
+                    "desc": "Configuration centralisée du moteur IA hybride (Gemini gemini-3.1-flash-lite-preview avec cache persistant localStorage, ChatGPT ou Groq) et bascule transparente avec le Moteur Expert Barid 100 % hors-ligne."
                 }
             ],
             "illustration": {
@@ -2502,6 +2678,13 @@
                     ],
                     "conditions": "Session Administrateur sécurisée active (export Excel visible dès ≥ 1 changement dans la session)",
                     "effet": "Génère automatiquement un mot de passe fort pour un compte, permet de contrôler visuellement la saisie et d’exporter localement en Excel les nouveaux mots de passe modifiés durant la session en cours."
+                },
+                {
+                    "nom": "Onglet 5 — Configurer IA Cloud (Gemini / ChatGPT / Groq)",
+                    "role": "Permet à l’Administrateur d’activer le modèle rapide gemini-3.1-flash-lite-preview (recommandé pour la dictée Darija+FR et la rédaction Audit Senior) ou de rester en Moteur Expert Barid local.",
+                    "profils": [
+                        "ADMIN"
+                    ]
                 }
             ],
             "champs": [
@@ -3074,6 +3257,30 @@
             ],
             "q": "Consulter ce Guide d’utilisation risque-t-il de modifier mes fiches ou ma BDD ?",
             "r": "Jamais. Le Guide d’utilisation fonctionne en consultation seule stricte : il ne lit ni ne modifie aucune donnée métier sur le serveur Cloud sécurisé ni dans le cache local."
+        },
+        {
+            "cat": "Agent Contrôleur IA (FCI V2)",
+            "profils": [
+                "ALL"
+            ],
+            "q": "Comment fonctionne l’Agent Contrôleur IA (AC) sur FC (Feuille 3) et FV (Feuille 4) ?",
+            "r": "AC s’adapte à chaque fiche : en FC il cible un PC ou tous les PC ; en FV il cible un constat précis (PC #i · Constat #j), tout un PC ou toute la fiche. Il extrait POP, ECH, OK, KO, TC (%) et les écarts d’encaisse (DH/MAD), rédige Constat et Recommandation SMART (via « ⚡ Générer », « 📝 Rédiger Constat FCI » ou « 💡 Recommandation SMART »), et n’édite jamais l’Avis du Chef de Centre."
+        },
+        {
+            "cat": "Agent Contrôleur IA (FCI V2)",
+            "profils": [
+                "ALL"
+            ],
+            "q": "Pourquoi un message rouge bloque-t-il « Générer » quand ECH > POP ?",
+            "r": "Par intégrité statistique et d’audit, l’échantillon contrôlé (ECH) ne peut jamais dépasser la population (POP). En saisie manuelle comme en dictée vocale, FC et FV affichent un blocage en rouge dès que ECH > POP."
+        },
+        {
+            "cat": "Archives FCI V2",
+            "profils": [
+                "ALL"
+            ],
+            "q": "Comment les archives FC et FV sont-elles enregistrées dans le dossier Archive FCI V2 ?",
+            "r": "À chaque archivage, modification ou suivi en FC et FV, les données sont enregistrées en parallèle dans la BDD et dans le dossier d’archives mensuel V2 (archives/AAAA/MM/FC_AAAA-MM.json et FV_AAAA-MM.json). Si le Token GitHub n’est pas encore configuré sur votre navigateur, la file d’attente locale conserve les lots et les synchronise dès la saisie du token (ou via « Sync BDD → GitHub (FC & FV) » dans BDD.html)."
         }
     ],
     "troubleshooting": [
