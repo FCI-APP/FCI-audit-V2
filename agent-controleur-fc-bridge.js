@@ -1150,7 +1150,7 @@
         const div = document.createElement('div');
         div.className = `ac-chat-msg ${isAgent ? 'ac-chat-msg-agent' : 'ac-chat-msg-user'}`;
         div.innerHTML = isAgent
-            ? `<div style="display:flex;gap:8px;align-items:flex-start;"><img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="AC" style="width:28px;height:28px;border-radius:50%;object-fit:cover;border:1.5px solid #EAAA00;flex-shrink:0;"><div style="flex:1;">${textHtml}</div></div>`
+            ? `<div style="display:flex;gap:8px;align-items:flex-start;"><img src="Agent_Controleur_AC_Sidebar.png?v=3" alt="AC" style="width:26px;height:52px;object-fit:contain;object-position:bottom center;background:transparent;flex-shrink:0;"><div style="flex:1;">${textHtml}</div></div>`
             : `<div><strong>Vous :</strong> ${textHtml}</div>`;
         box.appendChild(div);
         box.scrollTop = box.scrollHeight;
