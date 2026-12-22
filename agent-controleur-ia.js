@@ -984,19 +984,45 @@
     // =========================================================================
 
     const HYBRID_STORAGE_KEY = 'fci_v2_ac_hybrid_config_v1';
-    const RESOLVED_MODEL_KEY = 'fci_v2_resolved_gemini_model';
+    const RESOLVED_MODEL_KEY = 'fci_v2_resolved_gemini_model_v1';
     const IA_CONFIG_COLLECTION = 'fci_v2_ia_config';
 
-    function normalizeGeminiModelName(name, fallback = 'gemini-2.5-flash-lite') {
+    function normalizeGeminiModelName(name, fallback = 'gemini-3.1-flash-lite-preview') {
         const clean = String(name || '').trim().replace(/^models\//, '');
-        if (!clean || /^gemini-(?:3\.5|3\.8|4-hydrogen)/i.test(clean)) return fallback;
-        return clean;
+        return clean || fallback;
+    }
+
+    function readCachedGeminiModel() {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const v = localStorage.getItem(RESOLVED_MODEL_KEY);
+                if (v) return v;
+            }
+            if (typeof sessionStorage !== 'undefined') {
+                return sessionStorage.getItem(RESOLVED_MODEL_KEY) || '';
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    function writeCachedGeminiModel(modelName) {
+        runtimeState.resolvedGeminiModel = modelName || '';
+        try {
+            if (typeof localStorage !== 'undefined') {
+                if (modelName) localStorage.setItem(RESOLVED_MODEL_KEY, modelName);
+                else localStorage.removeItem(RESOLVED_MODEL_KEY);
+            }
+            if (typeof sessionStorage !== 'undefined') {
+                if (modelName) sessionStorage.setItem(RESOLVED_MODEL_KEY, modelName);
+                else sessionStorage.removeItem(RESOLVED_MODEL_KEY);
+            }
+        } catch (e) {}
     }
 
     const DEFAULT_HYBRID_CONFIG = {
         mode: 'EXPERT_LOCAL',
         provider: 'GEMINI',
-        model: 'gemini-2.5-flash-lite',
+        model: 'gemini-3.1-flash-lite-preview',
         apiKey: '',
         shareWithCollaborators: false,
         temperature: 0.35,
@@ -1010,7 +1036,7 @@
         cloudConfigLoaded: false,
         lastEngineUsed: 'MOTEUR_EXPERT_BARID',
         styleRotationCounter: 0,
-        resolvedGeminiModel: (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(RESOLVED_MODEL_KEY)) || ''
+        resolvedGeminiModel: readCachedGeminiModel()
     };
 
     function loadLocalHybridConfig() {
@@ -1020,7 +1046,7 @@
             if (!raw) return Object.assign({}, DEFAULT_HYBRID_CONFIG);
             const parsed = Object.assign({}, DEFAULT_HYBRID_CONFIG, JSON.parse(raw) || {});
             if (String(parsed.provider || 'GEMINI').toUpperCase() === 'GEMINI') {
-                parsed.model = normalizeGeminiModelName(parsed.model, 'gemini-2.5-flash-lite');
+                parsed.model = normalizeGeminiModelName(parsed.model, 'gemini-3.1-flash-lite-preview');
             }
             return parsed;
         } catch (e) {
@@ -1031,12 +1057,11 @@
     function saveLocalHybridConfig(cfg) {
         const merged = Object.assign({}, DEFAULT_HYBRID_CONFIG, cfg || {});
         if (String(merged.provider || 'GEMINI').toUpperCase() === 'GEMINI') {
-            merged.model = normalizeGeminiModelName(merged.model, 'gemini-2.5-flash-lite');
+            merged.model = normalizeGeminiModelName(merged.model, 'gemini-3.1-flash-lite-preview');
         }
         runtimeState.hybridConfig = merged;
-        runtimeState.resolvedGeminiModel = '';
+        writeCachedGeminiModel('');
         try {
-            if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(RESOLVED_MODEL_KEY);
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem(HYBRID_STORAGE_KEY, JSON.stringify(merged));
             }
@@ -4234,9 +4259,11 @@
             ? `Transcris et structure cet audio en tirets professionnels en français (indication langue : ${opts.langHint}).`
             : 'Transcris fidèlement cet audio (Darija marocaine, Arabe et/ou Français) et produis les tirets en français prêts pour la Fiche de Contrôle.';
 
-        // Pour l'audio multimodal, privilégier gemini-2.5-flash en priorité (meilleur support audio natif)
-        const preferredAudioModel = normalizeGeminiModelName(cfg.model, 'gemini-2.5-flash');
-        const requestedModel = /flash-lite/i.test(preferredAudioModel) ? 'gemini-2.5-flash' : preferredAudioModel;
+        // Utiliser en priorité le modèle rapide déjà validé sur cette clé (ex: gemini-3.1-flash-lite-preview)
+        const requestedModel = normalizeGeminiModelName(
+            runtimeState.resolvedGeminiModel || cfg.model,
+            'gemini-3.1-flash-lite-preview'
+        );
         const triedModels = new Set();
         const errorLog = [];
 
@@ -4275,7 +4302,7 @@
                         }],
                         generationConfig: genConfig
                     })
-                }, 25000, `Gemini Audio (${cleanModel})`);
+                }, 18000, `Gemini Audio (${cleanModel})`);
             } catch (netErr) {
                 errorLog.push(`${cleanModel}: ${netErr && netErr.message ? netErr.message : 'Erreur réseau'}`);
                 return null;
@@ -4304,12 +4331,14 @@
                 errorLog.push(`${cleanModel}: réponse vide`);
                 return null;
             }
+            writeCachedGeminiModel(cleanModel);
             return { model: cleanModel, text: content };
         };
 
         let result = await tryAudioModel(requestedModel, 'fast_json');
         if (!result) {
-            const fallbackList = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
+            if (runtimeState.resolvedGeminiModel === requestedModel) writeCachedGeminiModel('');
+            const fallbackList = ['gemini-3.1-flash-lite-preview', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
             try {
                 const listRes = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
                     method: 'GET',
@@ -4321,11 +4350,20 @@
                         .filter((m) => m && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
                         .map((m) => String(m.name || '').replace(/^models\//, ''))
                         .filter((n) => /^gemini-/i.test(n) && !/(embedding|tts|image|live|transcribe|robotics|computer-use)/i.test(n));
-                    liveModels.slice(0, 3).forEach((m) => { if (!fallbackList.includes(m)) fallbackList.push(m); });
+                    liveModels.sort((a, b) => {
+                        const score = (x) => (/flash-lite/i.test(x) ? 20 : /3\.\d+-flash|3-flash/i.test(x) ? 16 : /2\.5-flash/i.test(x) ? 12 : /flash/i.test(x) ? 10 : 0);
+                        return score(b) - score(a);
+                    });
+                    liveModels.slice(0, 4).reverse().forEach((m) => {
+                        if (!fallbackList.includes(m)) fallbackList.unshift(m);
+                    });
                 }
             } catch (e) {}
 
-            for (let i = 0; i < fallbackList.length && !result; i++) {
+            let triesLeft = 3;
+            for (let i = 0; i < fallbackList.length && !result && triesLeft > 0; i++) {
+                if (triedModels.has(`${fallbackList[i]}:fast_json`)) continue;
+                triesLeft--;
                 result = await tryAudioModel(fallbackList[i], 'fast_json');
             }
         }
