@@ -1109,7 +1109,14 @@
                         donnees: fusionne
                     };
 
-                    const jsonText = JSON.stringify(enveloppe);
+                    const jsonText = (typeFiche === 'HISTORIQUE' || typeFiche === 'HISTORIQUE_FC' || typeFiche === 'HISTORIQUE_FV') && Array.isArray(enveloppe.donnees)
+                        ? (() => {
+                            const { donnees, ...metaOnly } = enveloppe;
+                            const metaStr = JSON.stringify(metaOnly, null, 2).slice(0, -1).trimEnd();
+                            const lines = donnees.map(d => '    ' + JSON.stringify(d));
+                            return `${metaStr},\n  "donnees": [\n${lines.join(',\n')}\n  ]\n}\n`;
+                        })()
+                        : JSON.stringify(enveloppe);
 
                     // Si le fichier mensuel existant + nouvelles données dépasse 12 Mo, passer au volume suivant (_part2, _part3...)
                     if (lecture.exists && jsonText.length > GITHUB_SHARD_MAX_BYTES) {
