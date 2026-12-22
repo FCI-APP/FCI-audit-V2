@@ -1223,6 +1223,90 @@
         };
     }
 
+    const LOCAL_ARCHIVES_V2_KEY = 'fci_v2_archives_local';
+
+    function enregistrerArchiveLocaleV2(typeFiche, entite, identifiant, donnees) {
+        try {
+            const typeNorm = String(typeFiche || 'FC').toUpperCase();
+            const cfg = getGitHubConfig();
+            const items = Array.isArray(donnees) ? donnees : (donnees ? [donnees] : []);
+            if (items.length === 0) return { success: true, paths: [] };
+
+            let store = {};
+            try {
+                const raw = localStorage.getItem(LOCAL_ARCHIVES_V2_KEY);
+                store = raw ? JSON.parse(raw) : {};
+                if (!store || typeof store !== 'object') store = {};
+            } catch (e) { store = {}; }
+
+            const paths = [];
+            if (typeNorm === 'PLAN') {
+                const info = extraireAnneeMois(donnees);
+                const chemin = cheminFichierMensuel(cfg, 'PLAN', info, 1);
+                const existant = store[chemin] && store[chemin].donnees ? store[chemin].donnees : null;
+                const fusionne = fusionnerDonneesArchive('PLAN', existant, donnees);
+                store[chemin] = {
+                    application: 'FCI V2 — Dossier Archive V2',
+                    typeArchive: 'PLAN',
+                    periode: info.tag,
+                    dateArchivage: new Date().toISOString(),
+                    nbEnregistrements: compterEnregistrementsArchive('PLAN', fusionne),
+                    donnees: fusionne
+                };
+                paths.push(chemin);
+            } else {
+                const parPeriode = new Map();
+                items.forEach(item => {
+                    const info = extraireAnneeMois(item);
+                    if (!parPeriode.has(info.dossier)) parPeriode.set(info.dossier, { info, items: [] });
+                    parPeriode.get(info.dossier).items.push(item);
+                });
+                for (const { info, items: lot } of parPeriode.values()) {
+                    const chemin = cheminFichierMensuel(cfg, typeNorm, info, 1);
+                    const existant = store[chemin] && store[chemin].donnees ? store[chemin].donnees : null;
+                    const fusionne = fusionnerDonneesArchive(typeNorm, existant, lot);
+                    store[chemin] = {
+                        application: 'FCI V2 — Dossier Archive V2',
+                        typeArchive: typeNorm,
+                        periode: info.tag,
+                        entite: entite || identifiant || '',
+                        dateArchivage: new Date().toISOString(),
+                        nbEnregistrements: compterEnregistrementsArchive(typeNorm, fusionne),
+                        donnees: fusionne
+                    };
+                    paths.push(chemin);
+                }
+            }
+
+            try {
+                localStorage.setItem(LOCAL_ARCHIVES_V2_KEY, JSON.stringify(store));
+            } catch (quotaErr) {
+                console.warn('[FCI Archive V2 locale] Espace localStorage saturé :', quotaErr);
+            }
+            return { success: true, path: paths[0] || '', paths, localOnly: true };
+        } catch (e) {
+            return { success: false, error: e.message || String(e), paths: [] };
+        }
+    }
+
+    async function archiverEnParalleleV2(typeFiche, entite, identifiant, donnees) {
+        const localRes = enregistrerArchiveLocaleV2(typeFiche, entite, identifiant, donnees);
+        let githubRes = null;
+        if (getGitHubToken()) {
+            githubRes = await archiverSurGitHub(typeFiche, entite, identifiant, donnees).catch(err => ({
+                success: false,
+                error: err && err.message ? err.message : String(err)
+            }));
+        }
+        return {
+            success: Boolean(localRes.success || (githubRes && githubRes.success)),
+            localArchive: localRes,
+            githubArchive: githubRes,
+            path: (githubRes && githubRes.path) || localRes.path || '',
+            paths: (githubRes && Array.isArray(githubRes.paths) && githubRes.paths.length > 0) ? githubRes.paths : (localRes.paths || [])
+        };
+    }
+
     /**
      * Supprime des identifiants donnés dans le fichier mensuel GitHub correspondant
      * afin d'éviter qu'un élément supprimé ne réapparaisse lors d'une restauration.
@@ -3331,6 +3415,8 @@
         configurerGitHubToken,
         extraireAnneeMois,
         archiverSurGitHub,
+        enregistrerArchiveLocaleV2,
+        archiverEnParalleleV2,
         archiverTouteLaBDDSurGitHub,
         supprimerDeArchiveGitHub,
         listerArchivesGitHub,

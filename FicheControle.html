@@ -1243,14 +1243,21 @@
         }
 
         function synchroniserGitHubEnArrierePlanFC(lotConstats, entite, idMission) {
-            if (typeof FCIDatabase === 'undefined' || typeof FCIDatabase.archiverSurGitHub !== 'function') return;
-            if (typeof FCIDatabase.getGitHubToken === 'function' && !FCIDatabase.getGitHubToken()) return;
-            FCIDatabase.archiverSurGitHub('FC', entite || 'Controle', idMission || Date.now(), lotConstats)
-                .then(gh => {
-                    if (gh && gh.success && gh.path) {
+            if (typeof FCIDatabase === 'undefined') return;
+            const archiveFn = typeof FCIDatabase.archiverEnParalleleV2 === 'function'
+                ? FCIDatabase.archiverEnParalleleV2
+                : FCIDatabase.archiverSurGitHub;
+            if (typeof archiveFn !== 'function') return;
+            archiveFn('FC', entite || 'Controle', idMission || Date.now(), lotConstats)
+                .then(res => {
+                    const p = (res && res.path) || (res && res.localArchive && res.localArchive.path) || '';
+                    if (p) {
                         const statusEl = document.getElementById('searchStatus');
-                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('GitHub')) {
-                            statusEl.innerText += ` | GitHub : ${gh.path}`;
+                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('Archive V2')) {
+                            const ghOk = res && res.githubArchive && res.githubArchive.success;
+                            statusEl.innerText += ghOk
+                                ? ` | Archive V2 (Local + GitHub) : ${p}`
+                                : ` | Archive V2 : ${p}`;
                         }
                     }
                 })
@@ -2019,6 +2026,7 @@
                                         <div class="input-inline"><label>KO</label><input id="pc-input-ko-${idx}" type="number" value="${ev.nombreKo}" readonly style="background:#F1F5F9;"></div>
                                     </div>
                                     <div class="rate-box"><span>Conformité</span><strong id="pc-rate-${idx}">${ev.tauxConformite} %</strong></div>
+                                    <div id="fc-ech-error-${idx}" style="display:none;color:#DC2626;font-weight:800;font-size:0.78rem;background:#FEF2F2;border:1.5px solid #DC2626;border-radius:6px;padding:6px 8px;margin-top:6px;"></div>
                                 </div>
                                 <div class="fields-block">
                                     <div class="field-group"><label><i class="fa-solid fa-pen-to-square"></i> Constat *</label><textarea oninput="mettreAJourChamp(${idx}, 'constat', this.value)" placeholder="Constats obligatoires...">${escapeHtml(ev.constat)}</textarea></div>
@@ -2085,9 +2093,18 @@
             if (champ === 'statutConstat') ev.statutConstat = valeur;
             else ev[champ] = parseFloat(valeur) || 0;
 
+            const echErrEl = document.getElementById(`fc-ech-error-${index}`);
             if (ev.echantillon > ev.population && ev.population > 0) {
+                const badEch = ev.echantillon;
+                if (echErrEl) {
+                    echErrEl.textContent = `⛔ Blocage : ECH (${badEch}) doit être ≤ POP (${ev.population}).`;
+                    echErrEl.style.display = 'block';
+                }
                 alert("⚠️ L'échantillon doit être inférieur ou égal à la population.");
                 ev.echantillon = 0;
+            } else if (echErrEl) {
+                echErrEl.style.display = 'none';
+                echErrEl.textContent = '';
             }
 
             if (ev.echantillon > 0) {

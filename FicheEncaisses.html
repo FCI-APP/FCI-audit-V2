@@ -4208,6 +4208,7 @@
                                     </select>
                                 </div>
                             </div>
+                            <div id="fv-ech-error-${pIndex}-${cIndex}" style="display:none;color:#DC2626;font-weight:800;font-size:0.8rem;background:#FEF2F2;border:1.5px solid #DC2626;border-radius:6px;padding:6px 10px;margin:-4px 0 10px 0;"></div>
 
                             <div class="form-group" style="margin-bottom: 12px;">
                                 <label>Constat / Anomalie observée *</label>
@@ -4306,9 +4307,18 @@
             const c = addedPoints[pIndex].constats[cIndex];
             c[field] = val;
 
+            const echErrEl = document.getElementById(`fv-ech-error-${pIndex}-${cIndex}`);
             if (c.echantillon > c.population && c.population > 0) {
+                const badEch = c.echantillon;
+                if (echErrEl) {
+                    echErrEl.textContent = `⛔ Blocage : ECH (${badEch}) doit être ≤ POP (${c.population}).`;
+                    echErrEl.style.display = 'block';
+                }
                 alert("⚠️ L'échantillon doit être toujours <= à la population.");
                 c.echantillon = 0;
+            } else if (echErrEl) {
+                echErrEl.style.display = 'none';
+                echErrEl.textContent = '';
             }
 
             if (c.echantillon > 0) {
@@ -4615,20 +4625,27 @@
         }
 
         function synchroniserGitHubEnArrierePlanFV(lotConstatsFV, site, idMission, planMaj = null) {
-            if (typeof FCIDatabase === 'undefined' || typeof FCIDatabase.archiverSurGitHub !== 'function') return;
-            if (typeof FCIDatabase.getGitHubToken === 'function' && !FCIDatabase.getGitHubToken()) return;
-            FCIDatabase.archiverSurGitHub('FV', site || 'Encaisse', idMission || Date.now(), lotConstatsFV)
-                .then(gh => {
-                    if (gh && gh.success && gh.path) {
+            if (typeof FCIDatabase === 'undefined') return;
+            const archiveFn = typeof FCIDatabase.archiverEnParalleleV2 === 'function'
+                ? FCIDatabase.archiverEnParalleleV2
+                : FCIDatabase.archiverSurGitHub;
+            if (typeof archiveFn !== 'function') return;
+            archiveFn('FV', site || 'Encaisse', idMission || Date.now(), lotConstatsFV)
+                .then(res => {
+                    const p = (res && res.path) || (res && res.localArchive && res.localArchive.path) || '';
+                    if (p) {
                         const statusEl = document.getElementById('searchEncaisseStatus');
-                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('GitHub')) {
-                            statusEl.innerText += ` | GitHub : ${gh.path}`;
+                        if (statusEl && statusEl.innerText && !statusEl.innerText.includes('Archive V2')) {
+                            const ghOk = res && res.githubArchive && res.githubArchive.success;
+                            statusEl.innerText += ghOk
+                                ? ` | Archive V2 (Local + GitHub) : ${p}`
+                                : ` | Archive V2 : ${p}`;
                         }
                     }
                 })
                 .catch(() => {});
             if (planMaj && planMaj.idPlanification) {
-                FCIDatabase.archiverSurGitHub('PLAN', planMaj.entite || planMaj.site || site || 'Planification', planMaj.idPlanification, { planifications: [planMaj] })
+                archiveFn('PLAN', planMaj.entite || planMaj.site || site || 'Planification', planMaj.idPlanification, { planifications: [planMaj] })
                     .catch(() => {});
             }
         }

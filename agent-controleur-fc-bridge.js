@@ -591,8 +591,8 @@
             if (preCheck && preCheck.echExceedsPop) {
                 showFeedback(
                     'critique',
-                    '⛔ Génération bloquée : Échantillon supérieur à la Population',
-                    `L'échantillon saisi ou dicté (<strong>ECH = ${preCheck.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${preCheck.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.`
+                    '<span style="color:#DC2626;font-weight:800;">⛔ Génération bloquée : Échantillon supérieur à la Population</span>',
+                    `<span style="color:#DC2626;font-weight:700;">L'échantillon saisi ou dicté (<strong>ECH = ${preCheck.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${preCheck.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.</span>`
                 );
                 return;
             }
@@ -659,8 +659,8 @@
                 if (checked && checked.echExceedsPop) {
                     showFeedback(
                         'critique',
-                        '⛔ Génération bloquée : Échantillon supérieur à la Population',
-                        `L'échantillon saisi ou dicté (<strong>ECH = ${checked.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${checked.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.`
+                        '<span style="color:#DC2626;font-weight:800;">⛔ Génération bloquée : Échantillon supérieur à la Population</span>',
+                        `<span style="color:#DC2626;font-weight:700;">L'échantillon saisi ou dicté (<strong>ECH = ${checked.rawEch}</strong>) doit être toujours inférieur ou égal à la population (<strong>POP = ${checked.rawPop}</strong>). Corrigez les chiffres puis cliquez à nouveau sur <strong>Générer</strong>.</span>`
                     );
                     return;
                 }
