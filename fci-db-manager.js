@@ -1109,14 +1109,23 @@
                         donnees: fusionne
                     };
 
-                    const jsonText = (typeFiche === 'HISTORIQUE' || typeFiche === 'HISTORIQUE_FC' || typeFiche === 'HISTORIQUE_FV') && Array.isArray(enveloppe.donnees)
-                        ? (() => {
-                            const { donnees, ...metaOnly } = enveloppe;
-                            const metaStr = JSON.stringify(metaOnly, null, 2).slice(0, -1).trimEnd();
+                    const jsonText = (() => {
+                        const { donnees, ...metaOnly } = enveloppe;
+                        const metaStr = JSON.stringify(metaOnly, null, 2).slice(0, -1).trimEnd();
+                        if (Array.isArray(donnees)) {
                             const lines = donnees.map(d => '    ' + JSON.stringify(d));
                             return `${metaStr},\n  "donnees": [\n${lines.join(',\n')}\n  ]\n}\n`;
-                        })()
-                        : JSON.stringify(enveloppe);
+                        }
+                        if (donnees && typeof donnees === 'object') {
+                            const sections = Object.keys(donnees).map(k => {
+                                const arr = Array.isArray(donnees[k]) ? donnees[k] : [];
+                                const lines = arr.map(d => '      ' + JSON.stringify(d));
+                                return `    "${k}": [\n${lines.join(',\n')}\n    ]`;
+                            });
+                            return `${metaStr},\n  "donnees": {\n${sections.join(',\n')}\n  }\n}\n`;
+                        }
+                        return JSON.stringify(enveloppe);
+                    })();
 
                     // Si le fichier mensuel existant + nouvelles données dépasse 12 Mo, passer au volume suivant (_part2, _part3...)
                     if (lecture.exists && jsonText.length > GITHUB_SHARD_MAX_BYTES) {
