@@ -1517,11 +1517,12 @@
 
         if (treeRes.ok) {
             const treeData = await treeRes.json();
+            const allowMd = Boolean(filtre && filtre.includeMarkdown);
             return (treeData.tree || [])
                 .filter(item =>
                     item.type === 'blob' &&
                     item.path.startsWith(prefixeCible) &&
-                    item.path.endsWith('.json')
+                    (item.path.endsWith('.json') || (allowMd && item.path.endsWith('.md')))
                 )
                 .map(item => ({
                     name: item.path.split('/').pop(),
@@ -1533,6 +1534,97 @@
         }
 
         return [];
+    }
+
+    /**
+     * Vide les fichiers archivés (.json et .md) sur GitHub pour un mois ou une année donnée (Admin uniquement),
+     * tout en préservant les .gitkeep et la structure des dossiers archives/AAAA/MM/.
+     */
+    async function viderArchivesGitHub(filtre = {}, onProgress = null) {
+        if (!isAdminUser()) {
+            throw new Error("Opération refusée : la suppression des archives GitHub est réservée à l'administrateur.");
+        }
+        let token = getGitHubToken();
+        if (!token) {
+            token = configurerGitHubToken();
+        }
+        if (!token) {
+            return { success: false, reason: 'NO_TOKEN', deleted: 0, message: 'Token GitHub requis pour vider les archives GitHub.' };
+        }
+
+        const cfg = getGitHubConfig();
+        const headers = buildGitHubHeaders(token, true);
+        const annee = filtre && filtre.annee ? String(filtre.annee).trim() : '';
+        const mois = (filtre && filtre.mois && String(filtre.mois).toUpperCase() !== 'TOUS')
+            ? String(filtre.mois).trim().padStart(2, '0')
+            : '';
+
+        const fichiers = await listerArchivesGitHub({ annee, mois, includeMarkdown: true });
+        let deleted = 0;
+        let errors = [];
+
+        for (let i = 0; i < fichiers.length; i++) {
+            const f = fichiers[i];
+            if (!f || !f.path || f.name === '.gitkeep') continue;
+            const res = await enfilerEcritureGitHub(async () => {
+                try {
+                    const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${f.path}`;
+                    const delRes = await fetch(apiUrl, {
+                        method: 'DELETE',
+                        headers,
+                        body: JSON.stringify({
+                            message: `[FCI Archive Purge] Suppression ${f.path} par ${getCurrentUser()?.username || 'admin-siege'}`,
+                            sha: f.sha,
+                            branch: cfg.branch
+                        })
+                    });
+                    if (!delRes.ok) {
+                        const err = await delRes.json().catch(() => ({}));
+                        return { success: false, error: err.message || `HTTP ${delRes.status}` };
+                    }
+                    return { success: true };
+                } catch (e) {
+                    return { success: false, error: e.message || String(e) };
+                }
+            });
+            if (res && res.success) {
+                deleted++;
+            } else {
+                errors.push(`${f.path}: ${(res && res.error) || 'Erreur'}`);
+            }
+            if (typeof onProgress === 'function') {
+                try { onProgress(i + 1, fichiers.length, f.path); } catch (e) {}
+            }
+        }
+
+        // Nettoyer aussi le miroir local fci_v2_archives_local pour la période ciblée
+        try {
+            const prefixeLocal = `${cfg.archiveFolder}/${annee ? annee + '/' : ''}${mois ? mois + '/' : ''}`;
+            const rawLocal = localStorage.getItem(LOCAL_ARCHIVES_V2_KEY);
+            if (rawLocal) {
+                const store = JSON.parse(rawLocal);
+                if (store && typeof store === 'object') {
+                    Object.keys(store).forEach(k => {
+                        if (k.startsWith(prefixeLocal)) delete store[k];
+                    });
+                    localStorage.setItem(LOCAL_ARCHIVES_V2_KEY, JSON.stringify(store));
+                }
+            }
+            localStorage.removeItem(PENDING_GITHUB_QUEUE_KEY);
+        } catch (e) {}
+
+        await appendAuditLog('PURGE_GITHUB_ARCHIVES', annee || 'ALL', { annee, mois: mois || 'TOUS', deleted, errorsCount: errors.length }).catch(() => {});
+
+        const cibleLabel = annee ? (mois ? `${annee}/${mois}` : `l'année ${annee}`) : 'toutes les archives';
+        return {
+            success: errors.length === 0,
+            deleted,
+            totalFound: fichiers.length,
+            errors,
+            message: fichiers.length === 0
+                ? `Aucun fichier archivé trouvé dans ${cfg.archiveFolder}/${annee ? annee + '/' : ''}${mois ? mois + '/' : ''}.`
+                : `${deleted}/${fichiers.length} fichier(s) archivé(s) supprimé(s) sur GitHub pour ${cibleLabel}.` + (errors.length ? ` (${errors.length} erreur(s))` : '')
+        };
     }
 
     /**
@@ -3582,6 +3674,7 @@
         archiverTouteLaBDDSurGitHub,
         supprimerDeArchiveGitHub,
         listerArchivesGitHub,
+        viderArchivesGitHub,
         restaurerDepuisGitHub,
         enregistrerMission,
         enregistrerLotControle,

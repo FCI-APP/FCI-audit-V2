@@ -654,6 +654,7 @@
                     <button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:0.78rem; background:#059669;" onclick="synchroniserArchivesGitHubAction()"><i class="fa-solid fa-cloud-arrow-up"></i> Sync BDD → GitHub (FC &amp; FV)</button>
                     <button type="button" class="btn btn-primary" style="padding:7px 12px; font-size:0.78rem;" onclick="exporterArchives12MoisJSON()"><i class="fa-solid fa-file-export"></i> Backup JSON 12 mois</button>
                     <button type="button" id="btnInit12MoisSiege" class="btn btn-accent" style="padding:7px 12px; font-size:0.78rem; display:none;" onclick="initialiserDossiers12MoisAction()"><i class="fa-solid fa-folder-plus"></i> Initialiser 12 mois</button>
+                    <button type="button" id="btnViderArchivesGitHubAdmin" class="btn btn-danger" style="padding:7px 12px; font-size:0.78rem; display:none;" onclick="viderArchivesGitHubAction()"><i class="fa-solid fa-trash-can"></i> 🗑️ Vider Archives GitHub (Mois / Année)</button>
                 </div>
             </div>
             <div class="fci-modal-body">
@@ -664,7 +665,7 @@
         </div>
     </div>
 
-    <script src="fci-db-manager.js?v=20261222-v2d"></script>
+    <script src="fci-db-manager.js?v=20261222-v2e"></script>
     <script src="agent-controleur-bdd-bridge.js?v=20261215-v2"></script>
     <script>
         let filtreDateDebutActif = 'TOUS';
@@ -2007,6 +2008,9 @@
 
             const btnInit = document.getElementById('btnInit12MoisSiege');
             if (btnInit) btnInit.style.display = estUtilisateurSiege() ? 'inline-flex' : 'none';
+            const btnPurgeGh = document.getElementById('btnViderArchivesGitHubAdmin');
+            const isAdmGh = (typeof FCIDatabase !== 'undefined' && typeof FCIDatabase.isAdminUser === 'function') ? FCIDatabase.isAdminUser() : false;
+            if (btnPurgeGh) btnPurgeGh.style.display = isAdmGh ? 'inline-flex' : 'none';
 
             renderArchives12MoisModal();
         }
@@ -2095,6 +2099,50 @@
                 msg.textContent = res && res.success
                     ? `✔ Dossiers d'archivage ${year}/01 à ${year}/12 initialisés avec succès.`
                     : `ℹ️ ${res && res.reason ? res.reason : 'Les 12 dossiers mensuels locaux sont prêts.'}`;
+            }
+        }
+
+        async function viderArchivesGitHubAction() {
+            if (typeof FCIDatabase === 'undefined' || typeof FCIDatabase.viderArchivesGitHub !== 'function') return;
+            if (typeof FCIDatabase.isAdminUser === 'function' && !FCIDatabase.isAdminUser()) {
+                alert("Accès refusé : cette action est réservée à l'Administrateur.");
+                return;
+            }
+            const year = document.getElementById('archSelectYear')?.value || String(new Date().getFullYear());
+            const monthFilter = document.getElementById('archSelectMonth')?.value || 'TOUS';
+            const scopeTxt = monthFilter === 'TOUS'
+                ? `toute l'année ${year} (archives/${year}/01 → 12)`
+                : `le mois ${monthFilter}/${year} (archives/${year}/${monthFilter}/)`;
+
+            if (!confirm(`⚠️ SUPPRESSION DES ARCHIVES GITHUB (${scopeTxt})\n\nTous les fichiers archivés (.json et .md : FC, FV, PLAN, HISTORIQUE) de ${scopeTxt} seront supprimés du dépôt GitHub FCI-audit-V2-archives.\n(Les dossiers et fichiers .gitkeep sont conservés.)\n\nConfirmer la suppression ?`)) {
+                return;
+            }
+
+            const btn = document.getElementById('btnViderArchivesGitHubAdmin');
+            const msg = document.getElementById('archStatusMsg');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Suppression...'; }
+            if (msg) { msg.style.color = '#1D4ED8'; msg.textContent = `⏳ Suppression des archives GitHub pour ${scopeTxt}...`; }
+
+            try {
+                const res = await FCIDatabase.viderArchivesGitHub(
+                    { annee: year, mois: monthFilter === 'TOUS' ? '' : monthFilter },
+                    (done, total, p) => {
+                        if (msg) msg.textContent = `⏳ Suppression GitHub : ${done}/${total} (${p || ''})...`;
+                    }
+                );
+                if (msg) {
+                    msg.style.color = (res && res.success) ? '#065F46' : '#DC2626';
+                    msg.textContent = (res && res.message) || 'Suppression terminée.';
+                }
+                renderArchives12MoisModal();
+            } catch (err) {
+                if (msg) {
+                    msg.style.color = '#DC2626';
+                    msg.textContent = err && err.message ? err.message : 'Erreur lors de la suppression des archives GitHub.';
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
             }
         }
     </script>
