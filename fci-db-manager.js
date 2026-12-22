@@ -2976,36 +2976,83 @@
         window.dispatchEvent(new CustomEvent('fci-db-synced', { detail: getDB() }));
 
         await appendAuditLog('UNMASK_USER_DATA', target, { cloudUnmasked: match ? match.hiddenCount : 0, localUnmasked: unmaskedLocal });
-        return { success: true, username: target, restoredHiddenCount: Math.max(match ? match.hiddenCount : 0, unmaskedLocal) };
+
+        let restoredSnapshotCount = 0;
+        let restoredFromSnapshot = '';
+        if ((targetKey === 'admin-siege' || isAdminUser({ username: target })) && (!match || match.hiddenCount === 0) && unmaskedLocal === 0) {
+            try {
+                const snaps = await listerSnapshotsBackup();
+                if (Array.isArray(snaps) && snaps.length > 0) {
+                    const wipeSnap = snaps.find(s => /vidage\s+admin|avant\s+vidage/i.test(String(s.motif || ''))) || snaps[0];
+                    const loaded = await chargerSnapshotBackup(wipeSnap.backupId);
+                    if (loaded && loaded.data) {
+                        const rSnap = await restaurerDonneesUtilisateur(target, loaded.data, { skipUnmask: true });
+                        restoredSnapshotCount = rSnap.restoredCount || 0;
+                        restoredFromSnapshot = wipeSnap.backupId;
+                    }
+                }
+            } catch (snapErr) {}
+        }
+
+        return {
+            success: true,
+            username: target,
+            restoredHiddenCount: Math.max(match ? match.hiddenCount : 0, unmaskedLocal, restoredSnapshotCount),
+            restoredFromSnapshot
+        };
     }
 
-    async function restaurerDonneesUtilisateur(username, backupSource) {
+    async function restaurerDonneesUtilisateur(username, backupSource, options = {}) {
         if (!isAdminUser()) {
             throw new Error("Opération refusée : restauration individuelle réservée à l'administrateur.");
         }
         const target = String(username || '').trim();
         if (!target) throw new Error("Utilisateur cible requis.");
-        const extracted = extraireDonneesUtilisateur(target, backupSource);
         const targetKey = target.toLowerCase();
+        const isTargetAdmin = (targetKey === 'admin-siege' || isAdminUser({ username: target }));
+        const cols = ['missions', 'constatsControle', 'constatsEncaisses', 'planifications', 'campagnesPlanification', 'notifications'];
+
+        let extracted;
+        if (isTargetAdmin && backupSource && typeof backupSource === 'object') {
+            const srcObj = normalizeDbObject(backupSource);
+            extracted = { totalCount: 0 };
+            cols.forEach(col => {
+                extracted[col] = (srcObj[col] || []).filter(r => r && r.supprime !== true);
+                extracted.totalCount += extracted[col].length;
+            });
+        } else {
+            extracted = extraireDonneesUtilisateur(target, backupSource);
+        }
 
         const fullRawDb = normalizeDbObject(readRawDatabase());
-        const cols = ['missions', 'constatsControle', 'constatsEncaisses', 'planifications', 'campagnesPlanification', 'notifications'];
+        const nowIso = new Date().toISOString();
         let pushed = 0;
 
         for (const col of cols) {
             const kf = FS_KEY_FIELDS[col];
-            const items = (extracted[col] || []).map(item => unmarkItemHiddenForUser({ ...item }, targetKey));
+            const items = (extracted[col] || []).map(item => {
+                const clean = unmarkItemHiddenForUser({ ...item }, targetKey);
+                delete clean.supprime;
+                clean.dateRestauration = nowIso;
+                clean.derniereActionDate = nowIso;
+                return clean;
+            });
             if (items.length === 0) continue;
-            fullRawDb[col] = mergeCollectionArrays(fullRawDb[col] || [], items, kf);
+            // Retirer les éventuels tombstones (supprime: true) locaux correspondant aux éléments restaurés
+            const restoredKeys = new Set(items.map(it => it && kf && it[kf] ? String(it[kf]) : '').filter(Boolean));
+            const baseWithoutTombstones = (fullRawDb[col] || []).filter(e => !(e && e.supprime === true && kf && e[kf] && restoredKeys.has(String(e[kf]))));
+            fullRawDb[col] = mergeCollectionArrays(baseWithoutTombstones, items, kf);
             for (const item of items) {
                 const r = await pushRecordToFirestore(col, item);
                 if (r.ok) pushed++;
             }
         }
 
-        fullRawDb.lastSync = new Date().toISOString();
+        fullRawDb.lastSync = nowIso;
         persistRawDatabase(fullRawDb, true);
-        await reinitialiserMasqueUtilisateur(target).catch(() => {});
+        if (!options || !options.skipUnmask) {
+            await reinitialiserMasqueUtilisateur(target).catch(() => {});
+        }
         window.dispatchEvent(new CustomEvent('fci-db-synced', { detail: getDB() }));
 
         await appendAuditLog('RESTORE_USER_BACKUP', target, { totalExtracted: extracted.totalCount, pushedToCloud: pushed });
