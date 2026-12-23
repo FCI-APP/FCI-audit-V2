@@ -499,9 +499,9 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <a class="btn btn-gold" id="btnVideoFciV2" href="video-fci-v2/index.html" target="_blank" rel="noopener" title="Regarder la présentation vidéo complète HD FCI V2 avec Agent Contrôleur IA (AC)">
+                    <button type="button" class="btn btn-gold" id="btnVideoFciV2" title="Regarder la présentation vidéo complète HD FCI V2 avec Agent Contrôleur IA (AC)">
                         <i class="fa-solid fa-play"></i> Vidéo FCI V2
-                    </a>
+                    </button>
                     <button type="button" class="btn btn-gold" id="btnExportPptGuide" title="Télécharger la présentation PowerPoint (.pptx) du Guide FCI V2">
                         <i class="fa-solid fa-file-powerpoint"></i> Exporter PPT (.pptx)
                     </button>
@@ -606,6 +606,37 @@
                 <button type="button" class="lightbox-close" id="btnCloseLightbox"><i class="fa-solid fa-xmark"></i> Fermer</button>
             </div>
             <div id="lightboxContent"></div>
+        </div>
+    </div>
+
+    <!-- MODAL VIDÉO FCI V2 INTÉGRÉE AU GUIDE -->
+    <div id="videoFciModal" role="dialog" aria-modal="true" aria-label="Présentation Vidéo FCI V2" style="display:none;position:fixed;inset:0;z-index:99990;background:rgba(4,18,48,0.86);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:18px;">
+        <div style="width:100%;max-width:960px;background:linear-gradient(180deg,#0A3D8F 0%,#062052 100%);border:2px solid #EAAA00;border-radius:16px;padding:18px 20px;color:#FFFFFF;box-shadow:0 24px 60px rgba(0,0,0,0.55);">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(234,170,0,0.35);">
+                <div>
+                    <div style="font-size:0.74rem;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:#EAAA00;">Barid Al-Maghrib · Division Contrôle Permanent</div>
+                    <h3 style="margin:2px 0 0;font-size:1.12rem;color:#FFFFFF;">Présentation Vidéo Officielle — FCI V2 (Agent Contrôleur IA complet)</h3>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <a id="btnDownloadVideoModalAdmin" href="Presentation_Video_Complete_FCI_V2.mp4?v=2" download="Presentation_Video_Complete_FCI_V2.mp4" class="btn btn-gold" style="display:none;padding:6px 12px;font-size:0.8rem;">
+                        <i class="fa-solid fa-download"></i> Télécharger MP4
+                    </a>
+                    <a href="video-fci-v2/index.html" target="_blank" class="btn btn-ghost-light" style="padding:6px 12px;font-size:0.8rem;">
+                        <i class="fa-solid fa-up-right-from-square"></i> Plein onglet
+                    </a>
+                    <button type="button" id="btnCloseVideoModal" class="btn btn-gold" style="padding:6px 14px;font-size:0.82rem;">
+                        <i class="fa-solid fa-xmark"></i> Fermer
+                    </button>
+                </div>
+            </div>
+            <video id="fciGuideVideoPlayer" controls controlsList="nodownload" playsinline preload="metadata" style="width:100%;max-height:70vh;border-radius:10px;background:#000000;border:1.5px solid rgba(234,170,0,0.55);display:block;">
+                <source src="Presentation_Video_Complete_FCI_V2.mp4?v=2" type="video/mp4">
+                Votre navigateur ne prend pas en charge la lecture vidéo MP4.
+            </video>
+            <div style="margin-top:10px;font-size:0.8rem;color:#CBD5E1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+                <span>HD 1280×720 · 14 séquences présentées par l'Agent Contrôleur IA (AC)</span>
+                <span style="color:#EAAA00;font-weight:700;">FCI v2 © 2027 - 2028</span>
+            </div>
         </div>
     </div>
 
@@ -1885,6 +1916,34 @@
                 if (btnExportWord && isGuideAdmin) btnExportWord.addEventListener('click', exporterGuideWord);
                 const btnExportPdf = document.getElementById('btnExportPdfGuide');
                 if (btnExportPdf && isGuideAdmin) btnExportPdf.addEventListener('click', exporterGuidePdf);
+
+                const videoModal = document.getElementById('videoFciModal');
+                const videoPlayer = document.getElementById('fciGuideVideoPlayer');
+                const btnVideo = document.getElementById('btnVideoFciV2');
+                const btnCloseVideo = document.getElementById('btnCloseVideoModal');
+                const btnDlVideoAdmin = document.getElementById('btnDownloadVideoModalAdmin');
+                if (isGuideAdmin) {
+                    if (btnDlVideoAdmin) btnDlVideoAdmin.style.display = 'inline-flex';
+                    if (videoPlayer) videoPlayer.removeAttribute('controlsList');
+                } else if (btnDlVideoAdmin) {
+                    btnDlVideoAdmin.remove();
+                }
+                const closeVideoModal = () => {
+                    if (!videoModal) return;
+                    videoModal.style.display = 'none';
+                    if (videoPlayer) { try { videoPlayer.pause(); } catch (e) {} }
+                };
+                if (btnVideo && videoModal) {
+                    btnVideo.addEventListener('click', () => {
+                        videoModal.style.display = 'flex';
+                        if (videoPlayer) { try { videoPlayer.play(); } catch (e) {} }
+                    });
+                }
+                if (btnCloseVideo) btnCloseVideo.addEventListener('click', closeVideoModal);
+                if (videoModal) videoModal.addEventListener('click', e => { if (e.target === videoModal) closeVideoModal(); });
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'Escape' && videoModal && videoModal.style.display === 'flex') closeVideoModal();
+                });
 
                 const searchInput = document.getElementById('guideSearchInput');
                 searchInput.addEventListener('input', executeSearch);

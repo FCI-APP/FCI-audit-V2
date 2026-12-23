@@ -1598,7 +1598,8 @@
                 sessionStorage.setItem(ACCESS_DENIED_NOTICE_KEY, String(deniedMessage));
             }
         } catch (e) {}
-        window.location.replace('login.html');
+        const loginTarget = window.location.pathname.toLowerCase().includes('/video-fci-v2/') ? '../login.html' : 'login.html';
+        window.location.replace(loginTarget);
     }
 
     function consumeAccessDeniedNotice() {
@@ -1851,7 +1852,7 @@
     const isGestionAccesPage = pathLower.endsWith('gestionacces.html');
     const currentUser = getCurrentUser();
 
-    if (!isLoginPage && !currentUser) {
+    if (!isLoginPage && !isVideoPage && !currentUser) {
         window.location.replace('login.html');
     } else if (!isLoginPage && currentUser && (isReferentielPage || isGestionAccesPage) && !isAdmin(currentUser)) {
         injectPrehideStyle();
