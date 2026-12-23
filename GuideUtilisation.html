@@ -514,6 +514,9 @@
                     <button type="button" class="btn btn-ghost-light" id="btnToggleAllFaq">
                         <i class="fa-solid fa-circle-question"></i> Tout déplier (FAQ)
                     </button>
+                    <button type="button" class="btn btn-ghost-light" id="btnRefreshGuide" title="Actualiser le guide d'utilisation">
+                        <i class="fa-solid fa-rotate-right"></i> Actualiser
+                    </button>
                 </div>
             </div>
         </header>
@@ -1964,6 +1967,8 @@
                         ? '<i class="fa-solid fa-compress"></i> Tout replier (FAQ)'
                         : '<i class="fa-solid fa-circle-question"></i> Tout déplier (FAQ)';
                 });
+                const btnRefreshGuide = document.getElementById('btnRefreshGuide');
+                if (btnRefreshGuide) btnRefreshGuide.addEventListener('click', () => window.location.reload());
 
                 document.getElementById('btnBackToTop').addEventListener('click', () => {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
