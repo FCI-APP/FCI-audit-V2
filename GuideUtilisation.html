@@ -14,6 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Données structurées du Guide (indépendantes de la BDD métier — consultation seule) -->
     <script src="guide-data.js?v=20261222-v2"></script>
+    <script src="agent-controleur-livrables.js?v=20261223-v2"></script>
 
     <style>
         html, :root, body {
@@ -501,11 +502,14 @@
                     <a class="btn btn-gold" id="btnVideoFciV2" href="video-fci-v2/index.html" target="_blank" rel="noopener" title="Regarder la présentation vidéo complète HD FCI V2 avec Agent Contrôleur IA (AC)">
                         <i class="fa-solid fa-play"></i> Vidéo FCI V2
                     </a>
+                    <button type="button" class="btn btn-gold" id="btnExportPptGuide" title="Télécharger la présentation PowerPoint (.pptx) du Guide FCI V2">
+                        <i class="fa-solid fa-file-powerpoint"></i> Exporter PPT (.pptx)
+                    </button>
                     <button type="button" class="btn btn-gold" id="btnExportWordGuide" title="Télécharger le Guide complet au format Word (.doc) avec les captures annotées">
                         <i class="fa-solid fa-file-word"></i> Exporter Word (.doc)
                     </button>
-                    <button type="button" class="btn btn-ghost-light" id="btnPrintGuide" onclick="window.print()">
-                        <i class="fa-solid fa-print"></i> Imprimer / PDF
+                    <button type="button" class="btn btn-gold" id="btnExportPdfGuide" title="Télécharger le Guide complet au format PDF (.pdf)">
+                        <i class="fa-solid fa-file-pdf"></i> Exporter PDF (.pdf)
                     </button>
                     <button type="button" class="btn btn-ghost-light" id="btnToggleAllFaq">
                         <i class="fa-solid fa-circle-question"></i> Tout déplier (FAQ)
@@ -1694,6 +1698,150 @@
                 }
             }
 
+            async function exporterGuidePdf() {
+                const LIV = window.AgentControleurLivrables;
+                if (!LIV || typeof LIV.exporterPdfUniversel !== 'function') {
+                    alert('Module export PDF indisponible.');
+                    return;
+                }
+                const btn = document.getElementById('btnExportPdfGuide');
+                const origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Génération PDF...';
+                }
+                try {
+                    const sections = [];
+                    if (Array.isArray(DATA.profiles) && DATA.profiles.length) {
+                        sections.push({
+                            title: 'Profils utilisateurs & Périmètres',
+                            bullets: DATA.profiles.map(p => `${p.label || p.id} : ${p.summary || p.description || ''}`)
+                        });
+                    }
+                    document.querySelectorAll('.guide-section').forEach((sec, idx) => {
+                        const h2 = sec.querySelector('h2');
+                        const paras = Array.from(sec.querySelectorAll(':scope > p, .section-lead, .info-banner'))
+                            .map(p => p.textContent.replace(/\s+/g, ' ').trim())
+                            .filter(Boolean)
+                            .slice(0, 4);
+                        const bullets = Array.from(sec.querySelectorAll('li, .faq-q, .step-title, .btn-card-title'))
+                            .map(li => li.textContent.replace(/\s+/g, ' ').trim())
+                            .filter(Boolean)
+                            .slice(0, 16);
+                        sections.push({
+                            title: h2 ? h2.textContent.trim() : `Rubrique ${idx + 1}`,
+                            paragraphs: paras,
+                            bullets
+                        });
+                    });
+                    const res = LIV.exporterPdfUniversel({
+                        titre: "Guide d'utilisation — Fiche de Contrôle Intelligente (FCI) V2",
+                        sousTitre: `Version ${DATA.meta?.version || '2.0'} — Barid Al-Maghrib · Division Contrôle Permanent`,
+                        user: currentUser,
+                        filenameBase: `FCI_V2_Guide_Utilisation_v${(DATA.meta?.version || '2.0').replace(/\s+/g, '_')}`,
+                        sections
+                    });
+                    if (res && res.success && btn) {
+                        btn.innerHTML = '<i class="fa-solid fa-check"></i> PDF téléchargé';
+                        setTimeout(() => { btn.innerHTML = origHtml; }, 2200);
+                        return;
+                    }
+                } finally {
+                    if (btn) {
+                        btn.disabled = false;
+                        if (btn.innerHTML.includes('Génération PDF')) btn.innerHTML = origHtml;
+                    }
+                }
+            }
+
+            async function ensurePptxGenForGuide() {
+                if (typeof window.PptxGenJS === 'function') return window.PptxGenJS;
+                return new Promise((resolve, reject) => {
+                    const existing = document.querySelector('script[data-fci-guide-pptx="1"]');
+                    if (existing) {
+                        existing.addEventListener('load', () => resolve(window.PptxGenJS));
+                        existing.addEventListener('error', () => reject(new Error('Impossible de charger PptxGenJS.')));
+                        return;
+                    }
+                    const sc = document.createElement('script');
+                    sc.src = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
+                    sc.async = true;
+                    sc.setAttribute('data-fci-guide-pptx', '1');
+                    sc.onload = () => (typeof window.PptxGenJS === 'function' ? resolve(window.PptxGenJS) : reject(new Error('PptxGenJS indisponible.')));
+                    sc.onerror = () => reject(new Error('Échec de chargement de PptxGenJS.'));
+                    document.head.appendChild(sc);
+                });
+            }
+
+            async function exporterGuidePpt() {
+                const btn = document.getElementById('btnExportPptGuide');
+                const origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Génération PPT...';
+                }
+                try {
+                    const PptxGenJS = await ensurePptxGenForGuide();
+                    const pptx = new PptxGenJS();
+                    pptx.layout = 'LAYOUT_16x9';
+                    pptx.author = currentUser?.username || 'Administrateur Siège';
+                    pptx.company = 'Barid Al-Maghrib — Division Contrôle Permanent';
+                    pptx.title = "Guide d'utilisation officiel — FCI V2";
+
+                    // Slide 1 : Couverture
+                    const sCover = pptx.addSlide();
+                    sCover.background = { color: '0D2B52' };
+                    sCover.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.14, fill: { color: 'EAB308' } });
+                    sCover.addText('BARID AL-MAGHRIB · DIRECTION CONTRÔLE GÉNÉRALE', { x: 0.7, y: 1.0, w: 8.6, h: 0.4, fontSize: 12, bold: true, color: 'FACC15' });
+                    sCover.addText("Guide d'utilisation officiel\nFiche de Contrôle Intelligente (FCI) V2", { x: 0.7, y: 1.7, w: 8.6, h: 1.6, fontSize: 28, bold: true, color: 'FFFFFF' });
+                    sCover.addText(`Version ${DATA.meta?.version || '2.0'} · Mis à jour le ${DATA.meta?.dateMiseAJour || ''}`, { x: 0.7, y: 3.6, w: 8.6, h: 0.5, fontSize: 14, color: 'CBD5E1' });
+                    sCover.addText('Division Contrôle Permanent — Agent Contrôleur IA (AC) · Multi-PC · Dictée FR/Darija', { x: 0.7, y: 4.5, w: 8.6, h: 0.4, fontSize: 12, color: '94A3B8' });
+
+                    // Slide 2 : Profils
+                    if (Array.isArray(DATA.profiles) && DATA.profiles.length) {
+                        const sProf = pptx.addSlide();
+                        sProf.background = { color: 'F8FAFC' };
+                        sProf.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.75, fill: { color: '0D2B52' } });
+                        sProf.addText('Profils utilisateurs & Périmètres FCI V2', { x: 0.5, y: 0.15, w: 9, h: 0.45, fontSize: 18, bold: true, color: 'FFFFFF' });
+                        const profItems = DATA.profiles.slice(0, 8).map(p => ({
+                            text: `${p.label || p.id} : ${p.summary || p.description || ''}`,
+                            options: { bullet: true, breakLine: true, fontSize: 12, color: '1E293B' }
+                        }));
+                        sProf.addText(profItems, { x: 0.6, y: 1.0, w: 8.8, h: 4.2, valign: 'top' });
+                    }
+
+                    // Slides par section
+                    document.querySelectorAll('.guide-section').forEach((sec, idx) => {
+                        const h2 = sec.querySelector('h2');
+                        const title = h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : `Rubrique ${idx + 1}`;
+                        const items = Array.from(sec.querySelectorAll(':scope > p, .section-lead, li, .step-title, .btn-card-title'))
+                            .map(el => el.textContent.replace(/\s+/g, ' ').trim())
+                            .filter(Boolean)
+                            .slice(0, 8);
+                        if (!items.length) return;
+                        const sl = pptx.addSlide();
+                        sl.background = { color: 'FFFFFF' };
+                        sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.75, fill: { color: '0D2B52' } });
+                        sl.addText(title, { x: 0.5, y: 0.15, w: 9, h: 0.45, fontSize: 17, bold: true, color: 'FFFFFF' });
+                        sl.addText(
+                            items.map(t => ({ text: t.slice(0, 190), options: { bullet: true, breakLine: true, fontSize: 11.5, color: '1E293B' } })),
+                            { x: 0.6, y: 1.0, w: 8.8, h: 4.2, valign: 'top' }
+                        );
+                    });
+
+                    await pptx.writeFile({ fileName: `FCI_V2_Guide_Utilisation_v${(DATA.meta?.version || '2.0').replace(/\s+/g, '_')}.pptx` });
+                    if (btn) {
+                        btn.innerHTML = '<i class="fa-solid fa-check"></i> PPT téléchargé';
+                        setTimeout(() => { btn.innerHTML = origHtml; }, 2200);
+                    }
+                } catch (err) {
+                    alert('Erreur export PPT : ' + (err?.message || err));
+                    if (btn) btn.innerHTML = origHtml;
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
+            }
+
             function initGuide() {
                 currentUser = (window.FCIAuth && typeof window.FCIAuth.getCurrentUser === 'function')
                     ? window.FCIAuth.getCurrentUser()
@@ -1715,9 +1863,14 @@
                     activeProfileFilter = 'ALL';
                 }
 
-                const isGuideAdmin = Boolean(currentUser && window.FCIAuth && typeof window.FCIAuth.isAdmin === 'function' && window.FCIAuth.isAdmin(currentUser));
+                const isGuideAdmin = Boolean(
+                    currentUser && (
+                        (window.FCIAuth && typeof window.FCIAuth.isAdmin === 'function' && window.FCIAuth.isAdmin(currentUser)) ||
+                        String(currentUser.username || '').toLowerCase() === 'admin-siege'
+                    )
+                );
                 if (!isGuideAdmin) {
-                    ['btnExportWordGuide', 'btnPrintGuide'].forEach(id => {
+                    ['btnExportPptGuide', 'btnExportWordGuide', 'btnExportPdfGuide'].forEach(id => {
                         const el = document.getElementById(id);
                         if (el) el.remove();
                     });
@@ -1726,8 +1879,12 @@
                 renderAll();
                 setupScrollSpy();
 
+                const btnExportPpt = document.getElementById('btnExportPptGuide');
+                if (btnExportPpt && isGuideAdmin) btnExportPpt.addEventListener('click', exporterGuidePpt);
                 const btnExportWord = document.getElementById('btnExportWordGuide');
                 if (btnExportWord && isGuideAdmin) btnExportWord.addEventListener('click', exporterGuideWord);
+                const btnExportPdf = document.getElementById('btnExportPdfGuide');
+                if (btnExportPdf && isGuideAdmin) btnExportPdf.addEventListener('click', exporterGuidePdf);
 
                 const searchInput = document.getElementById('guideSearchInput');
                 searchInput.addEventListener('input', executeSearch);
