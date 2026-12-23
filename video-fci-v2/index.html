@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Présentation Vidéo Complète — Fiche de Contrôle Intelligente (FCI) V2 · Barid Al-Maghrib</title>
+  <script src="../fci-auth.js?v=20261223-sec1"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(180deg, #0A3D8F 0%, #003366 48%, #001A3D 100%);
+      color: #FFFFFF;
+      min-height: 100vh;
+      padding: 24px 18px 40px;
+    }
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      background: rgba(8, 37, 103, 0.92);
+      border: 2px solid #EAAA00;
+      border-radius: 16px;
+      padding: 24px 26px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid rgba(234, 170, 0, 0.35);
+      padding-bottom: 14px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #EAAA00;
+      margin-bottom: 5px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      color: #FFFFFF;
+      line-height: 1.25;
+    }
+    .subtitle {
+      margin: 5px 0 0;
+      font-size: 0.9rem;
+      color: #CBD5E1;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 0.9rem;
+      padding: 10px 18px;
+      border-radius: 9px;
+      background: #EAAA00;
+      color: #082567;
+      border: 1.5px solid #EAAA00;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.92; }
+    .btn-outline {
+      background: transparent;
+      color: #EAAA00;
+    }
+    video {
+      width: 100%;
+      border-radius: 12px;
+      background: #000000;
+      border: 1.5px solid rgba(234, 170, 0, 0.55);
+      display: block;
+    }
+    .meta {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #CBD5E1;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .meta strong { color: #EAAA00; }
+    .chapters { margin-top: 18px; }
+    .chapters h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      color: #EAAA00;
+      letter-spacing: 0.02em;
+    }
+    .chapter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+      gap: 8px 14px;
+      font-size: 0.85rem;
+    }
+    .chapter-item {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(234, 170, 0, 0.18);
+      border-radius: 8px;
+      padding: 8px 11px;
+      color: #E2E8F0;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      line-height: 1.35;
+    }
+    .chapter-num {
+      flex-shrink: 0;
+      background: #EAAA00;
+      color: #082567;
+      font-weight: 800;
+      font-size: 0.74rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      margin-top: 1px;
+    }
+    .footer-note {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 0.82rem;
+      color: #94A3B8;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <div class="badge">Barid Al-Maghrib · Direction Contrôle Générale · Division Contrôle Permanent</div>
+        <h1>Présentation Vidéo Officielle — Fiche de Contrôle Intelligente (FCI) V2</h1>
+        <p class="subtitle">Présentée par l'Agent Contrôleur IA (AC) · Voix française · 9 séquences détaillées (FC, FV, BDD, TDB &amp; Sécurité)</p>
+      </div>
+      <div class="actions">
+        <a class="btn" id="btnDownloadMp4Admin" href="../Presentation_Video_Complete_FCI_V2.mp4?v=1" download="Presentation_Video_Complete_FCI_V2.mp4" style="display:none;">⬇ Télécharger MP4</a>
+        <a class="btn btn-outline" href="../GuideUtilisation.html">← Guide d'utilisation</a>
+        <a class="btn btn-outline" href="../FicheControle.html">Ouvrir FCI V2</a>
+      </div>
+    </div>
+
+    <video id="fciVideoPlayer" controls controlsList="nodownload" playsinline preload="metadata">
+      <source src="../Presentation_Video_Complete_FCI_V2.mp4?v=1" type="video/mp4" />
+      Votre navigateur ne prend pas en charge la lecture vidéo MP4.
+    </video>
+
+    <div class="meta">
+      <span><strong>Format :</strong> HD 1280×720 · 24 FPS · 9 séquences présentées par Agent Contrôleur IA (AC)</span>
+      <span><strong>Audio :</strong> Voix française · <strong>FCI v2 © 2027 - 2028</strong></span>
+    </div>
+
+    <section class="chapters" aria-label="Sommaire de la présentation FCI V2">
+      <h2>Sommaire des 9 séquences de la présentation FCI V2</h2>
+      <div class="chapter-grid">
+        <div class="chapter-item"><span class="chapter-num">01</span><span>Bienvenue dans FCI V2 — Présentation par Agent Contrôleur IA (AC)</span></div>
+        <div class="chapter-item"><span class="chapter-num">02</span><span>Architecture, 41 comptes &amp; Protection anti-capture / anti-impression</span></div>
+        <div class="chapter-item"><span class="chapter-num">03</span><span>Feuille 1 (Référentiel 1 605 PC) &amp; Feuille 2 (Planification 2 étapes)</span></div>
+        <div class="chapter-item"><span class="chapter-num">04</span><span>Feuille 3 (FC) : Copilote Multi-PC, Dictée FR / Darija &amp; Import Audio</span></div>
+        <div class="chapter-item"><span class="chapter-num">05</span><span>Rédaction Audit Senior FCI (Générer, Constat FCI, Reco SMART, ✓ Valider)</span></div>
+        <div class="chapter-item"><span class="chapter-num">06</span><span>Feuille 4 (FV) : Copilote Multi-PC &amp; Multi-Constats + Écarts DH/MAD</span></div>
+        <div class="chapter-item"><span class="chapter-num">07</span><span>Contrôle d'intégrité strict (ECH ≤ POP en rouge) &amp; Qualité IA</span></div>
+        <div class="chapter-item"><span class="chapter-num">08</span><span>Feuille 5 (BDD) &amp; Archives parallèles V2 (FC, FV &amp; Historiques .md)</span></div>
+        <div class="chapter-item"><span class="chapter-num">09</span><span>Feuille 6 (TDB 7 graphiques), Feuille 7 (Guide) &amp; Feuille 8 (Admin IA Cloud)</span></div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      Porteur du projet : AIT BABA ISMAIL — Contrôleur Permanent, Région Marrakech · Fiche de contrôle intelligente (FCI) v2 © 2027 - 2028
+    </div>
+  </div>
+  <script>
+    (function () {
+      const u = window.FCIAuth && window.FCIAuth.getCurrentUser();
+      const isAdm = Boolean(u && window.FCIAuth && typeof window.FCIAuth.isAdmin === 'function' && window.FCIAuth.isAdmin(u));
+      const dlBtn = document.getElementById('btnDownloadMp4Admin');
+      const vid = document.getElementById('fciVideoPlayer');
+      if (isAdm) {
+        if (dlBtn) dlBtn.style.display = 'inline-flex';
+        if (vid) vid.removeAttribute('controlsList');
+      } else if (dlBtn) {
+        dlBtn.remove();
+      }
+    })();
+  </script>
+</body>
+</html>

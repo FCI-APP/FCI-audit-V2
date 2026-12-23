@@ -1846,7 +1846,8 @@
 
     const pathLower = window.location.pathname.toLowerCase();
     const isLoginPage = pathLower.endsWith('login.html');
-    const isReferentielPage = pathLower.endsWith('index.html') || pathLower.endsWith('/');
+    const isVideoPage = pathLower.includes('/video-fci-v2/');
+    const isReferentielPage = !isVideoPage && (pathLower.endsWith('index.html') || pathLower.endsWith('/'));
     const isGestionAccesPage = pathLower.endsWith('gestionacces.html');
     const currentUser = getCurrentUser();
 
@@ -1945,4 +1946,151 @@
         getAllDirectoryAccounts,
         getAllUsersCount: () => FCI_USERS.length
     };
+
+    // ==================== PROTECTION ANTI-CAPTURE & ANTI-IMPRESSION (NON-ADMIN UNIQUEMENT) ====================
+    function initSecurityProtectionFCI() {
+        try {
+            const u = getCurrentUser();
+            if (!u || isAdmin(u) || String(u.username || '').toLowerCase() === 'admin-siege') {
+                return; // Aucune restriction pour l'administrateur
+            }
+            if (window.__fciSecurityProtected) return;
+            window.__fciSecurityProtected = true;
+
+            const styleEl = document.createElement('style');
+            styleEl.id = 'fci-sec-style';
+            styleEl.textContent = `
+                body.fci-sec-blurred > *:not(#fci-sec-watermark) {
+                    filter: blur(14px) !important;
+                    transition: filter 0.12s ease !important;
+                }
+                #fci-sec-watermark {
+                    position: fixed;
+                    inset: 0;
+                    pointer-events: none !important;
+                    z-index: 99999;
+                    overflow: hidden;
+                    user-select: none;
+                    -webkit-user-select: none;
+                }
+                #fci-sec-watermark-grid {
+                    position: absolute;
+                    top: -50%;
+                    left: -50%;
+                    width: 200%;
+                    height: 200%;
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                    gap: 90px 40px;
+                    transform: rotate(-28deg);
+                    align-items: center;
+                    justify-items: center;
+                }
+                .fci-wm-item {
+                    font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+                    font-size: 13px;
+                    font-weight: 800;
+                    color: rgba(15, 23, 42, 0.085);
+                    white-space: nowrap;
+                    letter-spacing: 0.04em;
+                    text-align: center;
+                    pointer-events: none !important;
+                }
+                @media print {
+                    body > * { display: none !important; }
+                    body::before {
+                        content: "Impression désactivée — Document protégé FCI V2 (Accès réservé à l'Administrateur)";
+                        display: block !important;
+                        padding: 48px;
+                        text-align: center;
+                        font-size: 18pt;
+                        font-weight: 800;
+                        color: #DC2626;
+                        font-family: Arial, sans-serif;
+                    }
+                }
+            `;
+            (document.head || document.documentElement).appendChild(styleEl);
+
+            const fullName = String(u.fullName || u.nom || u.username || 'Utilisateur').trim();
+            const roleLabel = String(u.roleLabel || u.role || u.profile || 'Utilisateur').trim();
+
+            const mountWatermark = () => {
+                if (!document.body || document.getElementById('fci-sec-watermark')) return;
+                const wm = document.createElement('div');
+                wm.id = 'fci-sec-watermark';
+                wm.setAttribute('aria-hidden', 'true');
+                const grid = document.createElement('div');
+                grid.id = 'fci-sec-watermark-grid';
+                wm.appendChild(grid);
+                document.body.appendChild(wm);
+
+                const updateWmText = () => {
+                    const nowStr = new Date().toLocaleString('fr-FR', {
+                        day: '2-digit', month: '2-digit', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit'
+                    });
+                    const txt = `${fullName} · ${roleLabel} · ${nowStr}`;
+                    grid.innerHTML = Array.from({ length: 24 }, () => `<div class="fci-wm-item">${txt.replace(/</g, '&lt;')}</div>`).join('');
+                };
+                updateWmText();
+                setInterval(updateWmText, 30000);
+            };
+
+            if (document.body) mountWatermark();
+            else document.addEventListener('DOMContentLoaded', mountWatermark);
+
+            let tempBlurTimer = null;
+            const triggerTempBlur = (ms = 2500) => {
+                if (!document.body) return;
+                document.body.classList.add('fci-sec-blurred');
+                clearTimeout(tempBlurTimer);
+                tempBlurTimer = setTimeout(() => {
+                    if (!document.hidden && document.hasFocus()) {
+                        document.body.classList.remove('fci-sec-blurred');
+                    }
+                }, ms);
+            };
+
+            // Blocage copie, couper, clic droit, Ctrl+C, Ctrl+P, PrintScreen
+            document.addEventListener('copy', (e) => e.preventDefault(), true);
+            document.addEventListener('cut', (e) => e.preventDefault(), true);
+            document.addEventListener('contextmenu', (e) => e.preventDefault(), true);
+
+            const handleKey = (e) => {
+                const key = String(e.key || '').toLowerCase();
+                if ((e.ctrlKey || e.metaKey) && (key === 'c' || key === 'p' || key === 's')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                }
+                if (e.key === 'PrintScreen' || e.keyCode === 44) {
+                    e.preventDefault();
+                    triggerTempBlur(2500);
+                    try { navigator.clipboard && navigator.clipboard.writeText && navigator.clipboard.writeText(''); } catch (_) {}
+                }
+            };
+            document.addEventListener('keydown', handleKey, true);
+            document.addEventListener('keyup', handleKey, true);
+
+            // Floutage automatique lorsque l'onglet perd le focus
+            window.addEventListener('blur', () => {
+                if (document.body) document.body.classList.add('fci-sec-blurred');
+            });
+            window.addEventListener('focus', () => {
+                if (document.body && !document.hidden) document.body.classList.remove('fci-sec-blurred');
+            });
+            document.addEventListener('visibilitychange', () => {
+                if (!document.body) return;
+                if (document.hidden) document.body.classList.add('fci-sec-blurred');
+                else if (document.hasFocus()) document.body.classList.remove('fci-sec-blurred');
+            });
+        } catch (err) {}
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSecurityProtectionFCI);
+    } else {
+        initSecurityProtectionFCI();
+    }
 })();

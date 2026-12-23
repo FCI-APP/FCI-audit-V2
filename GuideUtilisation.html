@@ -498,10 +498,13 @@
                     </div>
                 </div>
                 <div class="header-actions">
+                    <a class="btn btn-gold" id="btnVideoFciV2" href="video-fci-v2/index.html" target="_blank" rel="noopener" title="Regarder la présentation vidéo complète HD FCI V2 avec Agent Contrôleur IA (AC)">
+                        <i class="fa-solid fa-play"></i> Vidéo FCI V2
+                    </a>
                     <button type="button" class="btn btn-gold" id="btnExportWordGuide" title="Télécharger le Guide complet au format Word (.doc) avec les captures annotées">
                         <i class="fa-solid fa-file-word"></i> Exporter Word (.doc)
                     </button>
-                    <button type="button" class="btn btn-ghost-light" onclick="window.print()">
+                    <button type="button" class="btn btn-ghost-light" id="btnPrintGuide" onclick="window.print()">
                         <i class="fa-solid fa-print"></i> Imprimer / PDF
                     </button>
                     <button type="button" class="btn btn-ghost-light" id="btnToggleAllFaq">
@@ -1712,11 +1715,19 @@
                     activeProfileFilter = 'ALL';
                 }
 
+                const isGuideAdmin = Boolean(currentUser && window.FCIAuth && typeof window.FCIAuth.isAdmin === 'function' && window.FCIAuth.isAdmin(currentUser));
+                if (!isGuideAdmin) {
+                    ['btnExportWordGuide', 'btnPrintGuide'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.remove();
+                    });
+                }
+
                 renderAll();
                 setupScrollSpy();
 
                 const btnExportWord = document.getElementById('btnExportWordGuide');
-                if (btnExportWord) btnExportWord.addEventListener('click', exporterGuideWord);
+                if (btnExportWord && isGuideAdmin) btnExportWord.addEventListener('click', exporterGuideWord);
 
                 const searchInput = document.getElementById('guideSearchInput');
                 searchInput.addEventListener('input', executeSearch);
