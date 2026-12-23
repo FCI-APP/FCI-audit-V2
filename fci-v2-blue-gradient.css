@@ -1,0 +1,79 @@
+/**
+ * FCI V2 — Thème Bleu Dégradé Prononcé (Barre latérale + 8 Feuilles + Connexion)
+ * Direction Contrôle Générale — Division Contrôle Permanent — Barid Al-Maghrib
+ */
+
+/* 1. Barre latérale : dégradé bleu prononcé du haut vers le bas */
+.sidebar {
+    background: linear-gradient(180deg, #2563EB 0%, #1D4ED8 24%, #003366 62%, #00122E 100%) !important;
+}
+
+.sidebar-header,
+.sidebar-brand {
+    background: rgba(0, 14, 40, 0.36) !important;
+}
+
+/* 2. En-têtes, cartes, tableaux, modales et boutons bleus sur les 8 feuilles */
+.pc-card-header,
+.summary-card,
+.guide-header,
+.fci-modal-header,
+.modal-header,
+.login-header,
+.sch-bar,
+.ac-panel-header,
+.ac-chat-header,
+.sidebar-agent-card {
+    background: linear-gradient(135deg, #2563EB 0%, #1550B5 48%, #002855 100%) !important;
+}
+
+table thead th,
+.guide-table th,
+.plan-fv-table thead th,
+.plan-table thead th,
+.bdd-table thead th {
+    background: linear-gradient(135deg, #1D4ED8 0%, #0A3D8F 55%, #00244D 100%) !important;
+    color: #FFFFFF !important;
+}
+
+.btn-primary,
+.btn-exec-fv,
+.btn-submit,
+.ac-btn-primary,
+.btn-ac-pc {
+    background: linear-gradient(135deg, #2563EB 0%, #1550B5 52%, #002B5C 100%) !important;
+    border-color: #1D4ED8 !important;
+    color: #FFFFFF !important;
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-exec-fv:hover:not(:disabled),
+.btn-submit:hover:not(:disabled),
+.ac-btn-primary:hover:not(:disabled),
+.btn-ac-pc:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow: 0 4px 14px rgba(29, 78, 216, 0.35);
+}
+
+/* 3. Onglets actifs, puces et badges bleus */
+.admin-tab-btn.active,
+.profile-pill-btn.active,
+.toc-link.active,
+.faq-cat-btn.active,
+.fv-step-btn.active .fv-step-num,
+.pc-index-badge,
+.ac-fc-chip-main,
+.ac-fv-chip-main,
+.step-num-badge,
+.guide-step-num,
+.mobile-nav-btn,
+.back-to-top {
+    background: linear-gradient(135deg, #2563EB 0%, #0D47A1 55%, #002855 100%) !important;
+    color: #FFFFFF !important;
+}
+
+@media print {
+    .sidebar {
+        background: #003366 !important;
+    }
+}
